@@ -20,8 +20,17 @@ build_apt_repo.sh
 build_flatpak.sh
 build_installer.bat
 build_msix.ps1
+build_zip_windows.py
 zip_for_linux.sh
 zip_for_windows.sh
+
+# Veröffentlichung und lokale Tests (lokal behalten, nicht ins Repository)
+deploy_apt_to_ftp.sh
+gh-update.sh
+rp-update.sh
+publish_snap.sh
+sign_msix_for_local_test.ps1
+test_track_detection.py
 
 # Build-Artefakte
 build/

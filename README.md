@@ -2,7 +2,12 @@
 
 Ein Downloader für Videos, Hörfunk und Serien – für privaten Gebrauch.
 
-Aktuelle Version: **2.1.57** (24. September 2026). Fertige Pakete liegen bei den [Releases](https://github.com/msebastian100/Universal-Downloader/releases/tag/v2.1.57). Neuere Versionen erscheinen auf der [Release-Übersicht](https://github.com/msebastian100/Universal-Downloader/releases). Die installierte App prüft dort selbst auf Updates.
+[![Version](https://img.shields.io/github/v/release/msebastian100/Universal-Downloader?label=Version&color=2ea44f)](https://github.com/msebastian100/Universal-Downloader/releases/latest)
+[![Release](https://img.shields.io/github/release-date/msebastian100/Universal-Downloader?label=Release)](https://github.com/msebastian100/Universal-Downloader/releases/latest)
+[![Lizenz: MIT](https://img.shields.io/github/license/msebastian100/Universal-Downloader)](LICENSE)
+[![Snap Store](https://snapcraft.io/universal-downloader/badge.svg)](https://snapcraft.io/universal-downloader)
+
+Die Buttons zeigen immer die letzte veröffentlichte Fassung und ihr Datum. Fertige Pakete liegen auf der [Release-Seite](https://github.com/msebastian100/Universal-Downloader/releases/latest). Die installierte App prüft dort selbst auf Updates.
 
 ## Wichtiger Hinweis
 
@@ -12,29 +17,25 @@ Dieser Downloader ist nur für privaten Gebrauch bestimmt. Bitte beachten Sie di
 
 - **Video:** YouTube und öffentlich-rechtliche Mediatheken (ARD, ZDF, ORF, SWR, BR, WDR, MDR, NDR, HR, RBB, SR, Phoenix, Arte, Tagesschau, RocketBeans TV). Format MP4, MKV oder MP3, Qualitätsauswahl, Playlists.
 - **Hörfunk und Audiothek:** ARD Audiothek, ARD Sounds, die Audiotheken von BR, NDR, WDR, MDR, SWR, rbb, SR und HR, Deutschlandfunk, ORF-Radiothek, LibriVox. Ausgabe als MP3.
-- **Serien-Wächter:** prüft Sendungen und Playlists, zeigt offene Folgen in der Leiste und startet den Download von dort. Pro Serie eigenes Format, ARD Sounds als MP3.
+- **Serien-Wächter:** prüft Sendungen und Playlists, zeigt den Seriennamen und startet den Download von dort. Doppelklick oder Rechtsklick kopiert den Link. Pro Serie eigenes Format, ARD Sounds als MP3.
 - Fortschritt mit Prozent und Geschwindigkeit, Protokoll, Update über die GitHub-Releases.
 
 ## Installation
 
+Windows, macOS und das Linux-Paket liegen auf der [letzten Release-Seite](https://github.com/msebastian100/Universal-Downloader/releases/latest). Im Dateinamen steht die Versionsnummer. Die Seite selbst zeigt immer den aktuellen Stand.
+
 ### Windows
 
-Den Installer von [Release v2.1.57](https://github.com/msebastian100/Universal-Downloader/releases/tag/v2.1.57) herunterladen und starten:
-
-[UniversalDownloader_Setup_v2.1.57.exe](https://github.com/msebastian100/Universal-Downloader/releases/download/v2.1.57/UniversalDownloader_Setup_v2.1.57.exe)
-
-Zusätzlich liegt dort das ZIP `universal-downloader_v2.1.57.zip` (Programm ohne Setup).
+`UniversalDownloader_Setup_v….exe` herunterladen und starten. Daneben liegt das ZIP `universal-downloader_v….zip` (Programm ohne Setup).
 
 ### macOS
 
-Ebenfalls unter [Release v2.1.57](https://github.com/msebastian100/Universal-Downloader/releases/tag/v2.1.57):
+- `UniversalDownloader_…_arm64.dmg` für Apple Silicon
+- `UniversalDownloader_…_x86_64.dmg` für Intel
 
-- [UniversalDownloader_2.1.57_arm64.dmg](https://github.com/msebastian100/Universal-Downloader/releases/download/v2.1.57/UniversalDownloader_2.1.57_arm64.dmg) für Apple Silicon
-- [UniversalDownloader_2.1.57.dmg](https://github.com/msebastian100/Universal-Downloader/releases/download/v2.1.57/UniversalDownloader_2.1.57.dmg)
+### Linux (APT)
 
-### Linux (APT, empfohlen)
-
-Für Linux Mint, Ubuntu und Debian. Das Programm erscheint danach im Anwendungsmenü und aktualisiert sich wie andere Systempakete, auch in der Aktualisierungsverwaltung.
+Für Linux Mint, Ubuntu und Debian, AMD und ARM. Das Programm erscheint danach im Anwendungsmenü und aktualisiert sich wie andere Systempakete, auch in der Aktualisierungsverwaltung.
 
 Die Datei liegt auf GitHub, nicht auf dem eigenen Rechner. Der Befehl lädt sie zuerst herunter und startet sie dann. Nichts vorher klonen oder speichern.
 
@@ -54,15 +55,35 @@ Spätere Updates: in der Aktualisierungsverwaltung, oder im Terminal `sudo apt u
 
 Entfernen: `sudo apt remove universal-downloader`. Die Quelle liegt in `/etc/apt/sources.list.d/universal-downloader.list`, der Schlüssel in `/etc/apt/trusted.gpg.d/universal-downloader.gpg`.
 
-### Linux (.deb aus dem Release)
+### Linux (Snap)
 
-Wer das Paket einmalig von GitHub holen will, ohne die APT-Quelle: Terminal öffnen und diesen Befehl einfügen. Er lädt die Datei von [Release v2.1.57](https://github.com/msebastian100/Universal-Downloader/releases/tag/v2.1.57) nach `/tmp` und installiert sie.
+Über den Snap Store, für Ubuntu und Linux Mint, AMD und ARM. Die Fassung im Store ist dieselbe wie das letzte Release, inklusive der Ubuntu-Sicherheitsupdates des jeweiligen Baus.
+
+Ubuntu, wenn Snap schon eingerichtet ist:
 
 ```bash
-curl -fL -o /tmp/universal-downloader_2.1.57_all.deb https://github.com/msebastian100/Universal-Downloader/releases/download/v2.1.57/universal-downloader_2.1.57_all.deb && sudo apt install /tmp/universal-downloader_2.1.57_all.deb
+sudo snap install universal-downloader
 ```
 
-Direktlink, falls der Browser die Datei laden soll: [universal-downloader_2.1.57_all.deb](https://github.com/msebastian100/Universal-Downloader/releases/download/v2.1.57/universal-downloader_2.1.57_all.deb). Danach im Ordner der Datei `sudo apt install ./universal-downloader_2.1.57_all.deb`. Bei Updates über diesen Weg muss die neue `.deb` jedes Mal neu geladen werden. Mit der APT-Quelle oben kommt das von allein.
+Linux Mint sperrt Snap zuerst. Dafür diesen Block im Terminal einfügen. Er hebt die Sperre auf, installiert Snap und danach das Programm:
+
+```bash
+curl -fsSL -o /tmp/install_snap_linux.sh https://raw.githubusercontent.com/msebastian100/Universal-Downloader/main/install_snap_linux.sh && chmod +x /tmp/install_snap_linux.sh && sudo /tmp/install_snap_linux.sh
+```
+
+Spätere Updates: `sudo snap refresh universal-downloader`.
+
+Entfernen: `sudo snap remove universal-downloader`.
+
+### Linux (.deb aus dem Release)
+
+Wer das Paket einmalig von GitHub holen will: auf der [letzten Release-Seite](https://github.com/msebastian100/Universal-Downloader/releases/latest) die Datei `universal-downloader_…_all.deb` laden und installieren:
+
+```bash
+sudo apt install ./universal-downloader_*_all.deb
+```
+
+Laufende Updates kommen über die APT-Quelle oder über Snap.
 
 ## Lizenz
 
