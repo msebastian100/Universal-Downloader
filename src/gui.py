@@ -4182,6 +4182,13 @@ class DeezerDownloaderGUI:
             self._add_to_download_queue(url, episode_info=info, show_dialog=False)
         self._update_queue_status()
 
+    def _series_watch_list_state_index(self, lb: tk.Listbox, list_index: int) -> int:
+        """Listenzeile auf den Eintrag in der gespeicherten Liste abbilden."""
+        mapping = getattr(lb, "_state_indexes", None)
+        if isinstance(mapping, list) and 0 <= list_index < len(mapping):
+            return mapping[list_index]
+        return list_index
+
     def _series_watch_collect_missing_from_selection(self, parent, lb: tk.Listbox) -> List[Dict]:
         """Aktuelle Mediathek-Liste minus „habe ich schon“ für gewählten Serien-Eintrag."""
         sel = lb.curselection()
@@ -4190,7 +4197,7 @@ class DeezerDownloaderGUI:
             return []
         data = series_watch.load_state(self.base_download_path)
         items = data.get("items") or []
-        idx = sel[0]
+        idx = self._series_watch_list_state_index(lb, sel[0])
         if not (0 <= idx < len(items)) or not isinstance(items[idx], dict):
             return []
         it = items[idx]
@@ -4301,13 +4308,21 @@ class DeezerDownloaderGUI:
             "Auto-Download: global in den Einstellungen oder pro Serie.\n"
             "Format pro Serie: Video standardmäßig MP4 (oder MKV). ARD Sounds als MP3. "
             "YouTube-Playlists als MP4, MKV oder MP3. Audio landet im Musik-Ordner, Video im Video-Ordner.\n"
-            "In der Liste steht der Serienname vorn, der Link hinten. Doppelklick oder Rechtsklick kopiert den Link.",
+            "In der Liste steht der Serienname vorn, der Link hinten. Doppelklick oder Rechtsklick kopiert den Link. "
+            "Das Suchfeld filtert nach Name oder Link.",
             font=("Arial", 10),
             wraplength=900,
         ).pack(anchor=tk.W, pady=(0, 8))
 
         list_frame = ttk.LabelFrame(main, text="Überwachte Serien", padding="8", style="Download.TLabelframe")
         list_frame.pack(fill=tk.BOTH, expand=True, pady=5)
+        filter_row = ttk.Frame(list_frame, style="Download.TFrame")
+        filter_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(filter_row, text="Suche:", font=("Arial", 13)).pack(side=tk.LEFT, padx=(0, 4))
+        filter_var = tk.StringVar()
+        ttk.Entry(
+            filter_row, textvariable=filter_var, font=("Arial", 14), style="Download.TEntry",
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=4)
         lb = tk.Listbox(
             list_frame, height=11, font=("Arial", 14), exportselection=False,
             bg=getattr(self, '_tk_bg_card', '#424242'), fg=getattr(self, '_tk_fg_text', '#e8e8e8'),
@@ -4315,13 +4330,16 @@ class DeezerDownloaderGUI:
         )
         lb.pack(fill=tk.BOTH, expand=True)
         row_urls: list[str] = []
+        row_positions: list[int] = []
 
         def refresh_list():
-            nonlocal row_urls
+            nonlocal row_urls, row_positions
             lb.delete(0, tk.END)
             row_urls = []
+            row_positions = []
+            query = filter_var.get().strip().casefold()
             data = series_watch.load_state(self.base_download_path)
-            for it in data.get("items") or []:
+            for state_index, it in enumerate(data.get("items") or []):
                 if not isinstance(it, dict):
                     continue
                 full = (it.get("url") or "").strip()
@@ -4330,6 +4348,8 @@ class DeezerDownloaderGUI:
                     or (it.get("playlist_title") or "").strip()
                     or "Serie"
                 )
+                if query and query not in f"{nm}\n{full}".casefold():
+                    continue
                 shown = full if len(full) <= 72 else full[:69] + "…"
                 kind = "🎧" if series_watch.watch_item_kind(it) == "audio" else "📺"
                 n_ep = len(it.get("episodes") or {}) if isinstance(it.get("episodes"), dict) else 0
@@ -4344,7 +4364,9 @@ class DeezerDownloaderGUI:
                 ign_s = f"  |  ignoriert {n_ign}" if n_ign else ""
                 fmt = series_watch.effective_download_format(it).upper()
                 row_urls.append(full)
+                row_positions.append(state_index)
                 lb.insert(tk.END, f"{bl} {kind} {nm}  |  {fmt}  |  Stand {n_ep} IDs  |  als „habe“ {n_have}{ign_s}{ad}  |  {shown}")
+            lb._state_indexes = row_positions
 
         def _row_index_at(event):
             if lb.size() <= 0:
@@ -4395,6 +4417,7 @@ class DeezerDownloaderGUI:
         lb.bind("<Button-3>", on_right_click_copy)
         lb.bind("<Button-2>", on_right_click_copy)
         lb.bind("<Control-Button-1>", on_right_click_copy)
+        filter_var.trace_add("write", lambda *_: refresh_list())
 
         refresh_list()
 
@@ -4449,8 +4472,9 @@ class DeezerDownloaderGUI:
                 return
             data = series_watch.load_state(self.base_download_path)
             items = data.get("items") or []
-            if 0 <= sel[0] < len(items):
-                items.pop(sel[0])
+            state_index = self._series_watch_list_state_index(lb, sel[0])
+            if 0 <= state_index < len(items):
+                items.pop(state_index)
                 series_watch.save_state(self.base_download_path, data)
             refresh_list()
 
@@ -4461,7 +4485,7 @@ class DeezerDownloaderGUI:
                 return
             data = series_watch.load_state(self.base_download_path)
             items = data.get("items") or []
-            idx = sel[0]
+            idx = self._series_watch_list_state_index(lb, sel[0])
             if not (0 <= idx < len(items)) or not isinstance(items[idx], dict):
                 return
             it = items[idx]
@@ -4474,7 +4498,8 @@ class DeezerDownloaderGUI:
                 it.pop("auto_download", None)
             series_watch.save_state(self.base_download_path, data)
             refresh_list()
-            lb.selection_set(idx)
+            if idx in row_positions:
+                lb.selection_set(row_positions.index(idx))
 
         def run_check_now():
             sel = lb.curselection()
@@ -4483,7 +4508,7 @@ class DeezerDownloaderGUI:
                 return
             data = series_watch.load_state(self.base_download_path)
             items = data.get("items") or []
-            idx = sel[0]
+            idx = self._series_watch_list_state_index(lb, sel[0])
             if not (0 <= idx < len(items)) or not isinstance(items[idx], dict):
                 return
             only_url = (items[idx].get("url") or "").strip()
@@ -4542,7 +4567,9 @@ class DeezerDownloaderGUI:
 
         def sel_idx():
             s = lb.curselection()
-            return s[0] if s else None
+            if not s:
+                return None
+            return self._series_watch_list_state_index(lb, s[0])
 
         ttk.Button(btn_fr, text="➕ Hinzufügen", command=add_item, style="Download.TButton").pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(btn_fr, text="🗑️ Entfernen", command=remove_item, style="Download.TButton").pack(side=tk.LEFT, padx=6)

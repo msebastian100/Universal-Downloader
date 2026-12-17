@@ -118,6 +118,8 @@ class AudibleAuth:
                 auth_file = self.config_path.parent / f"{self.config_path.stem}_auth.json"
                 if auth_file.exists():
                     self.audible_auth = Authenticator.from_file(str(auth_file))
+                    if getattr(self.audible_auth, "locale", None) is None:
+                        self.audible_auth.locale = "de"
                     self.is_authenticated = True
                     self.session = self.audible_auth.session
                     self.cookies = dict(self.audible_auth.session.cookies)
@@ -1994,11 +1996,21 @@ class AudibleLibrary:
         self.books: List[Dict] = []
         self.audible_client = None  # audible-Bibliothek Client
         
-        # Versuche audible-Client zu erstellen (wenn audible-Bibliothek verfügbar)
-        # Die audible-Bibliothek verwendet den Authenticator direkt als Client
-        if AUDIBLE_AVAILABLE and auth.audible_auth:
-            from audible import Client
-            self.audible_client = Client(auth.audible_auth)
+        # Der Client braucht den Authenticator, nicht die umgebende Klasse.
+        # Fehlt die Sprachregion, nimmt die Bibliothek den deutschen Markt.
+        if AUDIBLE_AVAILABLE and getattr(auth, "audible_auth", None):
+            try:
+                from audible import Client
+                authenticator = auth.audible_auth
+                if getattr(authenticator, "locale", None) is None:
+                    authenticator.locale = "de"
+                try:
+                    authenticator.refresh_access_token()
+                except Exception:
+                    pass
+                self.audible_client = Client(authenticator)
+            except Exception as e:
+                print(f"  ⚠ audible-Client konnte nicht erstellt werden: {e}")
     
     def _book_from_library_item(self, item: Dict) -> Dict:
         """Liest Titel, Autor und Dauer aus dem Bibliothekseintrag selbst."""

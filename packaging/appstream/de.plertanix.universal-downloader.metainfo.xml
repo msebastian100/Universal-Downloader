@@ -47,6 +47,12 @@
   <content_rating type="oars-1.1"/>
   <!-- Release-Historie für GNOME/Cinnamon „Software“ (neueste zuerst, aus changelog.py) -->
   <releases>
+    <release version="2.1.83" date="2026-12-17">
+      <description>
+        <p xml:lang="de">Aktuelle Fassung 2.1.83. TikTok lädt die fertige Videodatei. Die Audible-Bibliothek kommt auch ohne Sprachregion. Im Serien-Wächter filtert ein Suchfeld die Liste.</p>
+        <p>Current release 2.1.83. TikTok uses the finished video file. The Audible library loads even without a marketplace locale. The series watcher can filter its list.</p>
+      </description>
+    </release>
     <release version="2.1.82" date="2026-12-17">
       <description>
         <p xml:lang="de">Aktuelle Fassung 2.1.82. Der Serien-Wächter zeigt den Seriennamen vorn. Doppelklick oder Rechtsklick kopiert den Link. Das Snap enthält die aktuellen Ubuntu-Sicherheitsupdates.</p>

@@ -7,8 +7,8 @@ Release: immer gemeinsam pflegen:
   __version__, __version_info__, __build_date__ (YYYY-MM-DD = Tag des Releases)
 """
 
-__version__ = "2.1.82"
-__version_info__ = (2, 1, 82)
+__version__ = "2.1.83"
+__version_info__ = (2, 1, 83)
 __build_date__ = "2026-12-17"
 
 # GitHub Repository URL (für Links und Updates)
