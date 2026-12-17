@@ -37,7 +37,7 @@ src/tools/fpcalc
 src/tools/libchromaprint.1.dylib
 
 # Build-Artefakte
-build/
+/build/
 dist/
 *.exe
 *.deb

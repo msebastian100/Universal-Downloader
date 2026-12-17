@@ -3,7 +3,7 @@
 
 import os
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.abspath(SPECPATH), "..", ".."))
 SRC = os.path.join(ROOT, "src")
 
 block_cipher = None
