@@ -3778,6 +3778,19 @@ class VideoDownloader:
                 # Für MP3: Beste Audio-Qualität, bevorzugt ohne Audiodeskription
                 yt_args.extend(['-f', f'bestaudio{ad_filter}/bestaudio/best'])
                 self.log("Formatwahl: bevorzuge Audio ohne Audiodeskription (MP3)")
+            elif any(part in (url or "").lower() for part in ("tiktok.com", "tiktokv.com", "douyin.com")):
+                # Hochformat: bei 1080p ist height 1920. height<=1080 trifft nur die
+                # kleine h264-Datei, und die antwortet oft mit 403.
+                res = quality[:-1] if quality.endswith("p") and quality[:-1].isdigit() else ""
+                if quality in ("niedrigste", "worst"):
+                    prefer = f"wv*{wm_filter}"
+                elif res:
+                    prefer = f'bv*[format_id*="{res}"]{wm_filter}'
+                else:
+                    prefer = f"bv*{wm_filter}"
+                yt_args.extend(["-f", f"{prefer}/bv*{wm_filter}/b"])
+                yt_args.extend(["-S", "vcodec:h265,res"])
+                self.log("TikTok: fertige Videodatei, ohne die gesperrte h264-Adresse.")
             elif quality == "best":
                 # Beste Qualität, bevorzugt ohne Audiodeskription
                 yt_args.extend(['-f', f'bestvideo{ad_filter}{wm_filter}+bestaudio{ad_filter}/bestvideo+bestaudio/best'])
