@@ -4300,7 +4300,8 @@ class DeezerDownloaderGUI:
             "Downloads werden als „habe ich“ abgehakt.\n"
             "Auto-Download: global in den Einstellungen oder pro Serie.\n"
             "Format pro Serie: Video standardmäßig MP4 (oder MKV). ARD Sounds als MP3. "
-            "YouTube-Playlists als MP4, MKV oder MP3. Audio landet im Musik-Ordner, Video im Video-Ordner.",
+            "YouTube-Playlists als MP4, MKV oder MP3. Audio landet im Musik-Ordner, Video im Video-Ordner.\n"
+            "In der Liste steht der Serienname vorn, der Link hinten. Doppelklick oder Rechtsklick kopiert den Link.",
             font=("Arial", 10),
             wraplength=900,
         ).pack(anchor=tk.W, pady=(0, 8))
@@ -4313,15 +4314,23 @@ class DeezerDownloaderGUI:
             selectbackground=getattr(self, '_tk_btn_bg', '#4a4a4a'), highlightthickness=0,
         )
         lb.pack(fill=tk.BOTH, expand=True)
+        row_urls: list[str] = []
 
         def refresh_list():
+            nonlocal row_urls
             lb.delete(0, tk.END)
+            row_urls = []
             data = series_watch.load_state(self.base_download_path)
             for it in data.get("items") or []:
                 if not isinstance(it, dict):
                     continue
-                nm = (it.get("display_name") or "").strip() or (it.get("url") or "")[:50]
-                u = (it.get("url") or "")[:72]
+                full = (it.get("url") or "").strip()
+                nm = (
+                    (it.get("display_name") or "").strip()
+                    or (it.get("playlist_title") or "").strip()
+                    or "Serie"
+                )
+                shown = full if len(full) <= 72 else full[:69] + "…"
                 kind = "🎧" if series_watch.watch_item_kind(it) == "audio" else "📺"
                 n_ep = len(it.get("episodes") or {}) if isinstance(it.get("episodes"), dict) else 0
                 n_have = len(it.get("have_ids") or []) if isinstance(it.get("have_ids"), list) else 0
@@ -4334,7 +4343,58 @@ class DeezerDownloaderGUI:
                     ad = "  |  Auto-DL (global)"
                 ign_s = f"  |  ignoriert {n_ign}" if n_ign else ""
                 fmt = series_watch.effective_download_format(it).upper()
-                lb.insert(tk.END, f"{bl} {kind} {nm}  |  {fmt}  |  Stand {n_ep} IDs  |  als „habe“ {n_have}{ign_s}{ad}  |  {u}")
+                row_urls.append(full)
+                lb.insert(tk.END, f"{bl} {kind} {nm}  |  {fmt}  |  Stand {n_ep} IDs  |  als „habe“ {n_have}{ign_s}{ad}  |  {shown}")
+
+        def _row_index_at(event):
+            if lb.size() <= 0:
+                return None
+            idx = lb.nearest(event.y)
+            if idx < 0 or idx >= len(row_urls):
+                return None
+            return idx
+
+        def _copy_row_url(index):
+            if index is None or not (0 <= index < len(row_urls)):
+                return
+            url = row_urls[index]
+            if not url:
+                return
+            self.root.clipboard_clear()
+            self.root.clipboard_append(url)
+            self.root.update_idletasks()
+
+        def _select_row(index):
+            lb.selection_clear(0, tk.END)
+            lb.selection_set(index)
+            lb.activate(index)
+
+        def on_double_click_copy(event):
+            idx = _row_index_at(event)
+            if idx is None:
+                return "break"
+            _select_row(idx)
+            _copy_row_url(idx)
+            return "break"
+
+        def on_right_click_copy(event):
+            idx = _row_index_at(event)
+            if idx is None:
+                return "break"
+            _select_row(idx)
+
+            menu = tk.Menu(win, tearoff=0)
+            menu.add_command(label="Link kopieren", command=lambda i=idx: _copy_row_url(i))
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+            return "break"
+
+        lb.bind("<Double-Button-1>", on_double_click_copy)
+        lb.bind("<Button-3>", on_right_click_copy)
+        lb.bind("<Button-2>", on_right_click_copy)
+        lb.bind("<Control-Button-1>", on_right_click_copy)
 
         refresh_list()
 

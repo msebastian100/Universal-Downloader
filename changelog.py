@@ -11,6 +11,13 @@ from typing import List, Optional, Dict, Any
 # Neueste Version zuerst – wird für „Erster Start“ und Upgrade-Anzeige genutzt
 RELEASE_NOTES: List[Dict[str, Any]] = [
     {
+        "version": "2.1.82",
+        "date": "2026-12-17",
+        "items": [
+            "Serien-Wächter zeigt den Seriennamen vorn. Der Link steht hinten. Doppelklick oder Rechtsklick kopiert den Link.",
+        ],
+    },
+    {
         "version": "2.1.81",
         "date": "2026-11-20",
         "items": [

@@ -86,8 +86,10 @@ parts:
       - libtk8.6
     override-build: |
       craftctl default
+      # deezer-python 8 braucht httpx2 und kollidiert mit audible 0.8 (httpx<0.24)
       python3 -m pip install --ignore-installed --no-compile \
         -r requirements.txt \
+        'deezer-python>=1.4.0,<8' \
         --target "$CRAFT_PART_INSTALL/lib/python3.12/site-packages"
       install -d "$CRAFT_PART_INSTALL/share/universal-downloader"
       for f in \

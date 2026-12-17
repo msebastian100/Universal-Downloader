@@ -47,6 +47,12 @@
   <content_rating type="oars-1.1"/>
   <!-- Release-Historie für GNOME/Cinnamon „Software“ (neueste zuerst, aus changelog.py) -->
   <releases>
+    <release version="2.1.82" date="2026-12-17">
+      <description>
+        <p xml:lang="de">Aktuelle Fassung 2.1.82. Der Serien-Wächter zeigt den Seriennamen vorn. Doppelklick oder Rechtsklick kopiert den Link. Das Snap enthält die aktuellen Ubuntu-Sicherheitsupdates.</p>
+        <p>Current release 2.1.82. The series watcher shows the series name first. Double-click or right-click copies the link. The snap includes the current Ubuntu security updates.</p>
+      </description>
+    </release>
     <release version="2.1.81" date="2026-11-20">
       <description>
         <p xml:lang="de">Aktuelle Fassung 2.1.81. Im Video-Tab kann das Wasserzeichen bei TikTok entfernt werden. Serien-Wächter und Folgenauswahl sind mit dem Stand von GitHub gleich.</p>
