@@ -6,13 +6,15 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SRC="$ROOT/src"
+cd "$ROOT"
 
 APP_NAME="Universal Downloader"
 DMG_NAME="UniversalDownloader"
 
-if [ -f "version.py" ]; then
-    VERSION=$(python3 -c "from version import __version__; print(__version__)" 2>/dev/null) || true
+if [ -f "$SRC/version.py" ]; then
+    VERSION=$(PYTHONPATH="$SRC" python3 -c "from version import __version__; print(__version__)" 2>/dev/null) || true
     [ -z "$VERSION" ] && VERSION="2.0.0"
 else
     VERSION="2.0.0"
@@ -73,7 +75,7 @@ build_one_arch() {
     deactivate 2>/dev/null || true
     unset VIRTUAL_ENV
 
-    BUILD_VENV="$SCRIPT_DIR/.venv_build_mac_${ARCH}"
+    BUILD_VENV="$ROOT/.venv_build_mac_${ARCH}"
     venv_arch_ok() {
         [ -x "$BUILD_VENV/bin/python" ] || return 1
         local va
@@ -115,15 +117,15 @@ build_one_arch() {
         arch -"$ARCH" "$PIP" install PyInstaller
     fi
 
-    if [ ! -f "icon.icns" ] && [ -f "icon.png" ]; then
+    if [ ! -f "$SRC/icon.icns" ] && [ -f "$SRC/icon.png" ]; then
         echo "[INFO] Erzeuge icon.icns aus icon.png (iconset)..."
-        ICONSET="icon.iconset"
+        ICONSET="$ROOT/icon.iconset"
         mkdir -p "$ICONSET"
         for size in 16 32 64 128 256 512; do
-            sips -z $size $size icon.png --out "$ICONSET/icon_${size}x${size}.png" 2>/dev/null || true
-            [ $size -le 256 ] && size2=$((size*2)) && sips -z $size2 $size2 icon.png --out "$ICONSET/icon_${size}x${size}@2x.png" 2>/dev/null || true
+            sips -z $size $size "$SRC/icon.png" --out "$ICONSET/icon_${size}x${size}.png" 2>/dev/null || true
+            [ $size -le 256 ] && size2=$((size*2)) && sips -z $size2 $size2 "$SRC/icon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" 2>/dev/null || true
         done
-        iconutil -c icns "$ICONSET" -o icon.icns 2>/dev/null && rm -rf "$ICONSET" || echo "[HINWEIS] icon.icns konnte nicht erstellt werden."
+        iconutil -c icns "$ICONSET" -o "$SRC/icon.icns" 2>/dev/null && rm -rf "$ICONSET" || echo "[HINWEIS] icon.icns konnte nicht erstellt werden."
     fi
 
     rm -rf build
@@ -132,8 +134,8 @@ build_one_arch() {
     echo ""
     echo "[1/2] Baue .app mit PyInstaller ($ARCH)..."
     export UNIVERSAL_DOWNLOADER_TARGET_ARCH="$ARCH"
-    if [ -f "UniversalDownloader_mac.spec" ]; then
-        arch -"$ARCH" "$PY" -m PyInstaller --noconfirm UniversalDownloader_mac.spec
+    if [ -f "$SCRIPT_DIR/UniversalDownloader_mac.spec" ]; then
+        arch -"$ARCH" "$PY" -m PyInstaller --noconfirm "$SCRIPT_DIR/UniversalDownloader_mac.spec"
     else
         arch -"$ARCH" "$PY" -m PyInstaller --noconfirm --onedir --windowed --name "Universal Downloader" \
             --target-architecture "$ARCH" \
@@ -141,7 +143,7 @@ build_one_arch() {
             --hidden-import=deezer --hidden-import=yt_dlp --hidden-import=yt_dlp_helper \
             --hidden-import=path_helper --hidden-import=video_downloader --hidden-import=audible_integration \
             --hidden-import=mac_platform --hidden-import=series_watch --hidden-import=series_watch_tray --hidden-import=pystray \
-            start.py
+            "$SRC/start.py"
     fi
 
     APP_PATH="dist/$APP_NAME.app"

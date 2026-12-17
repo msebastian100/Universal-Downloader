@@ -32,6 +32,10 @@ publish_snap.sh
 sign_msix_for_local_test.ps1
 test_track_detection.py
 
+# Lokale Hilfsprogramme, nicht ins Repository
+src/tools/fpcalc
+src/tools/libchromaprint.1.dylib
+
 # Build-Artefakte
 build/
 dist/

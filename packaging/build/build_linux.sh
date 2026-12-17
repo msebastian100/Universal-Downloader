@@ -5,14 +5,16 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SRC="$ROOT/src"
+cd "$ROOT"
 
 APP_NAME="universal-downloader"
 DEB_DIR="deb_build"
 
 # Lese Versionsnummer aus version.py (per Python, gleiche Logik wie build_mac.sh)
-if [ -f "version.py" ]; then
-    VERSION=$(python3 -c "from version import __version__; print(__version__)" 2>/dev/null) || true
+if [ -f "$SRC/version.py" ]; then
+    VERSION=$(PYTHONPATH="$SRC" python3 -c "from version import __version__; print(__version__)" 2>/dev/null) || true
     [ -z "$VERSION" ] && VERSION="2.0.0"
 else
     VERSION="2.0.0"
@@ -75,21 +77,22 @@ PY_FILES=(
     audio_recorder.py audio_device_detector.py setup_audio_recording.py
     series_watch.py series_watch_tray.py mac_platform.py
     plugin_loader.py preview_player.py mediathek_search.py voe.py
+    audio_identify.py audio_split.py
 )
 
 echo "Kopiere Anwendungsdateien..."
 for f in "${PY_FILES[@]}"; do
-    if [ -f "$f" ]; then
-        cp "$f" "$BUILD_DIR$INSTALL_DIR/"
+    if [ -f "$SRC/$f" ]; then
+        cp "$SRC/$f" "$BUILD_DIR$INSTALL_DIR/"
     else
         echo "[WARNUNG] Nicht gefunden: $f"
     fi
 done
 
 cp requirements.txt "$BUILD_DIR$INSTALL_DIR/" || exit 1
-if [ -d plugins ]; then
+if [ -d "$SRC/plugins" ]; then
     mkdir -p "$BUILD_DIR$INSTALL_DIR/plugins"
-    for plugin in plugins/*.py; do
+    for plugin in "$SRC"/plugins/*.py; do
         [ -f "$plugin" ] || continue
         case "$(basename "$plugin")" in
             audible_player_plugin.py) continue ;;
@@ -99,11 +102,11 @@ if [ -d plugins ]; then
 fi
 
 # Icon: Pixmap, App-Ordner und hicolor (GNOME/Ubuntu „Software“ + Startmenü)
-if [ -f "icon.png" ]; then
-    cp icon.png "$BUILD_DIR/usr/share/pixmaps/$APP_NAME.png"
-    cp icon.png "$BUILD_DIR$INSTALL_DIR/"
+if [ -f "$SRC/icon.png" ]; then
+    cp "$SRC/icon.png" "$BUILD_DIR/usr/share/pixmaps/$APP_NAME.png"
+    cp "$SRC/icon.png" "$BUILD_DIR$INSTALL_DIR/"
     mkdir -p "$BUILD_DIR/usr/share/icons/hicolor/256x256/apps"
-    cp icon.png "$BUILD_DIR/usr/share/icons/hicolor/256x256/apps/$APP_NAME.png"
+    cp "$SRC/icon.png" "$BUILD_DIR/usr/share/icons/hicolor/256x256/apps/$APP_NAME.png"
 fi
 for sz in 48 64; do
     src="packaging/appstream/icons/${sz}x${sz}/$APP_NAME.png"

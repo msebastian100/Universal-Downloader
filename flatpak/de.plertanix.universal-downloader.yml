@@ -90,7 +90,7 @@ modules:
         install -Dm755 /tmp/ffmpeg-*-static/ffprobe ${FLATPAK_DEST}/bin/ffprobe
     sources:
       - type: file
-        path: ../version.py
+        path: ../src/version.py
 
   - name: python-deps
     buildsystem: simple
@@ -115,9 +115,12 @@ modules:
           install_ffmpeg.py create_shortcut.py check_dependencies.py \
           audiobook_providers.py audiobook_search.py stream_automation.py \
           audio_recorder.py audio_device_detector.py setup_audio_recording.py \
-          series_watch.py series_watch_tray.py mac_platform.py requirements.txt icon.png
+          series_watch.py series_watch_tray.py mac_platform.py \
+          audio_identify.py audio_split.py requirements.txt icon.png
         do
-          if [ -f "$f" ]; then
+          if [ -f "src/$f" ]; then
+            install -m644 "src/$f" ${FLATPAK_DEST}/share/universal-downloader/
+          elif [ -f "$f" ]; then
             install -m644 "$f" ${FLATPAK_DEST}/share/universal-downloader/
           fi
         done
@@ -128,7 +131,7 @@ modules:
           ${FLATPAK_DEST}/share/metainfo/de.plertanix.universal-downloader.metainfo.xml
       - |
         ICON=snap/gui/icon-store-256.png
-        if [ ! -f "$ICON" ]; then ICON=icon.png; fi
+        if [ ! -f "$ICON" ]; then ICON=src/icon.png; fi
         install -Dm644 "$ICON" \
           ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/de.plertanix.universal-downloader.png
     sources:

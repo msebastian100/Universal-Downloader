@@ -43,6 +43,9 @@ import shutil
 from pathlib import Path
 import re
 
+ROOT = Path(__file__).resolve().parent.parent.parent
+SRC = ROOT / "src"
+
 # Fuer PyInstaller spec-Datei
 if __name__ != "__main__":
     import os
@@ -50,7 +53,7 @@ if __name__ != "__main__":
 def get_version():
     """Liest die Versionsnummer aus version.py"""
     try:
-        version_file = Path("version.py")
+        version_file = SRC / "version.py"
         if version_file.exists():
             content = version_file.read_text(encoding='utf-8')
             # Suche nach __version__ = "2.0.2"
@@ -86,6 +89,8 @@ def build_exe():
         print("PyInstaller nicht gefunden. Installiere...")
         install_pyinstaller()
     
+    os.chdir(ROOT)
+
     # Erstelle Build-Verzeichnis
     build_dir = Path("build")
     dist_dir = Path("dist")
@@ -97,7 +102,7 @@ def build_exe():
         shutil.rmtree(dist_dir)
     
     # Verwende .spec Datei falls vorhanden, sonst manuelle Parameter
-    spec_file = Path("UniversalDownloader.spec")
+    spec_file = Path(__file__).resolve().parent / "UniversalDownloader.spec"
     
     if spec_file.exists():
         print("Verwende UniversalDownloader.spec fuer Build...")
@@ -114,8 +119,8 @@ def build_exe():
             "--name=UniversalDownloader",
             "--onedir",
             "--noconsole",  # Kein Konsolen-Fenster
-            "--icon=icon.png" if Path("icon.png").exists() else "",
-            "--add-data=icon.png;." if Path("icon.png").exists() else "",
+            f"--icon={SRC / 'icon.png'}" if (SRC / "icon.png").exists() else "",
+            f"--add-data={SRC / 'icon.png'};." if (SRC / "icon.png").exists() else "",
             "--hidden-import=tkinter",
             "--hidden-import=PIL",
             "--hidden-import=mutagen",
@@ -157,7 +162,7 @@ def build_exe():
             "--collect-all=yt_dlp",
             "--collect-all=PIL",
             "--collect-all=mutagen",
-            "start.py"
+            str(SRC / "start.py")
         ]
         
         # Entferne leere Eintraege

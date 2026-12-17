@@ -36,7 +36,7 @@ if sys.platform == "win32" or os.getenv("GITHUB_ACTIONS") == "true":
 def get_version():
     """Liest die Versionsnummer aus version.py"""
     try:
-        version_file = Path(__file__).parent / "version.py"
+        version_file = Path(__file__).resolve().parent.parent.parent / "src" / "version.py"
         if version_file.exists():
             content = version_file.read_text(encoding="utf-8")
             match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', content)
@@ -85,7 +85,7 @@ def ensure_exe():
         print(f"[OK] {versioned[0].name} -> UniversalDownloader.exe kopiert.")
         return True
     print("Keine .exe gefunden. Starte build_windows.py ...")
-    r = subprocess.run([sys.executable, "build_windows.py"], cwd=Path(__file__).parent)
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "build_windows.py")])
     if r.returncode != 0:
         print("[FEHLER] build_windows.py ist fehlgeschlagen.")
         return False
@@ -231,7 +231,7 @@ def update_installer_version(version: str):
 
 
 def main():
-    root = Path(__file__).parent
+    root = Path(__file__).resolve().parent.parent.parent
     os.chdir(root)
 
     if sys.platform != "win32" and os.getenv("GITHUB_ACTIONS") != "true":
@@ -247,7 +247,7 @@ def main():
     version = get_version()
     print(f"Version: {version}")
 
-    if not (root / "icon.ico").exists():
+    if not (root / "src" / "icon.ico").exists():
         print("[Hinweis] icon.ico nicht gefunden – Installer und EXE nutzen ggf. Standard-Icon.")
         print("          Für eigenes Icon: icon.ico im Projektordner anlegen (z.B. aus icon.png konvertieren).")
 
@@ -303,7 +303,7 @@ def main():
         print(f"Kompiliere Installer mit: {iscc}")
         dist_installer = root / "dist_installer"
         dist_installer.mkdir(exist_ok=True)
-        r = subprocess.run([iscc, "installer.iss"], cwd=root)
+        r = subprocess.run([iscc, str(Path(__file__).resolve().parent / "installer.iss")], cwd=root)
         if r.returncode != 0:
             print("[FEHLER] Inno Setup Kompilierung fehlgeschlagen.")
             sys.exit(1)

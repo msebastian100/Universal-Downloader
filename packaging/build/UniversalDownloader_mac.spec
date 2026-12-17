@@ -4,6 +4,12 @@
 
 import os
 import platform
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SRC = os.path.join(ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
 
 try:
     from version import __version__ as _APP_VERSION
@@ -17,19 +23,20 @@ if _target_arch not in ("arm64", "x86_64"):
 block_cipher = None
 
 datas_list = []
-if os.path.exists('icon.png'):
-    datas_list.append(('icon.png', '.'))
-if os.path.exists('icon.icns'):
-    datas_list.append(('icon.icns', '.'))
-if os.path.isdir('plugins'):
-    datas_list.append(('plugins', 'plugins'))
-for _helper in ('tools/ud-aufnahme', 'tools/ud-app-audio'):
-    if os.path.isfile(_helper):
-        datas_list.append((_helper, 'tools'))
+if os.path.exists(os.path.join(SRC, 'icon.png')):
+    datas_list.append((os.path.join(SRC, 'icon.png'), '.'))
+if os.path.exists(os.path.join(SRC, 'icon.icns')):
+    datas_list.append((os.path.join(SRC, 'icon.icns'), '.'))
+if os.path.isdir(os.path.join(SRC, 'plugins')):
+    datas_list.append((os.path.join(SRC, 'plugins'), 'plugins'))
+for _helper in ('ud-aufnahme', 'ud-app-audio'):
+    _helper_path = os.path.join(SRC, 'tools', _helper)
+    if os.path.isfile(_helper_path):
+        datas_list.append((_helper_path, 'tools'))
 
 a = Analysis(
-    ['start.py'],
-    pathex=[],
+    [os.path.join(SRC, 'start.py')],
+    pathex=[SRC],
     binaries=[],
     datas=datas_list,
     hiddenimports=[
@@ -126,7 +133,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name='Universal Downloader.app',
-    icon='icon.icns' if os.path.exists('icon.icns') else None,
+    icon=os.path.join(SRC, 'icon.icns') if os.path.exists(os.path.join(SRC, 'icon.icns')) else None,
     bundle_identifier='de.universaldownloader.app',
     info_plist={
         'CFBundleName': 'Universal Downloader',

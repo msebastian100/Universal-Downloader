@@ -46,6 +46,15 @@ def get_app_dir():
     return Path(__file__).parent
 
 
+def requirements_path():
+    """requirements.txt liegt im Quelltextordner oder eine Ebene darüber."""
+    app_dir = get_app_dir()
+    for candidate in (app_dir / "requirements.txt", app_dir.parent / "requirements.txt"):
+        if candidate.is_file():
+            return candidate
+    return app_dir / "requirements.txt"
+
+
 def _deps_marker_path():
     """Pfad der Marker-Datei (Abhängigkeiten wurden erfolgreich installiert)."""
     return get_app_dir() / ".deps_ok"
@@ -61,7 +70,7 @@ def deps_marker_valid():
     marker = _deps_marker_path()
     if not marker.exists():
         return False
-    req_file = get_app_dir() / "requirements.txt"
+    req_file = requirements_path()
     if not req_file.exists():
         return True
     try:
@@ -761,7 +770,7 @@ def check_requirements_txt(progress_callback=None):
         tuple: (all_installed: bool, missing_packages: list)
     """
     try:
-        requirements_file = get_app_dir() / "requirements.txt"
+        requirements_file = requirements_path()
         if not requirements_file.exists():
             if progress_callback:
                 progress_callback("[WARNING] requirements.txt nicht gefunden")
@@ -822,7 +831,7 @@ def install_requirements_txt(progress_callback=None):
         tuple: (success: bool, message: str)
     """
     try:
-        requirements_file = get_app_dir() / "requirements.txt"
+        requirements_file = requirements_path()
         if not requirements_file.exists():
             return False, "requirements.txt nicht gefunden"
         

@@ -2024,12 +2024,16 @@ def find_main_app_command() -> List[str]:
     import sys
 
     root = Path(__file__).resolve().parent
+    repo = root.parent
     start_py = root / "start.py"
+    if not start_py.exists():
+        start_py = repo / "start.py"
 
     if sys.platform == "darwin":
         for app in (
             Path("/Applications/Universal Downloader.app"),
             Path.home() / "Applications" / "Universal Downloader.app",
+            repo / "dist" / "Universal Downloader.app",
             root / "dist" / "Universal Downloader.app",
         ):
             if app.exists():
@@ -2045,6 +2049,7 @@ def find_main_app_command() -> List[str]:
         pf86 = os.environ.get("ProgramFiles(x86)", "")
         candidates.extend([
             root / "UniversalDownloader.exe",
+            repo / "dist" / "UniversalDownloader" / "UniversalDownloader.exe",
             root / "dist" / "UniversalDownloader" / "UniversalDownloader.exe",
             Path(local) / "Programs" / "Universal Downloader" / "UniversalDownloader.exe" if local else None,
             Path(pf) / "Universal Downloader" / "UniversalDownloader.exe" if pf else None,

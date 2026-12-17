@@ -1049,7 +1049,15 @@ if [ "$ALL_OK" = true ]; then
     # Erstelle Startmenü-Verknüpfung
     log_and_echo "Erstelle Startmenü-Verknüpfung..."
     log_debug "Prüfe ob create_shortcut.py existiert..."
-    if [ -f "create_shortcut.py" ]; then
+    if [ -f "src/create_shortcut.py" ]; then
+        log_debug "Rufe src/create_shortcut.py auf..."
+        if PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}" python3 src/create_shortcut.py 2>&1 | tee -a "$LOG_FILE"; then
+            log_and_echo "✓ Desktop-Verknüpfung erstellt"
+        else
+            SHORTCUT_EXIT=$?
+            log_debug "create_shortcut.py Exit-Code: $SHORTCUT_EXIT"
+        fi
+    elif [ -f "create_shortcut.py" ]; then
         log_debug "Rufe create_shortcut.py auf..."
         if python3 create_shortcut.py 2>&1 | tee -a "$LOG_FILE"; then
             SHORTCUT_EXIT=${PIPESTATUS[0]}

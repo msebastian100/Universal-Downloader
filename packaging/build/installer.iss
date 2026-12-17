@@ -19,11 +19,11 @@ DefaultGroupName={#MyAppName}
 ; Installation ohne Admin: Benutzerordner (empfohlen, kein UAC)
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-OutputDir=dist_installer
+OutputDir=..\..\dist_installer
 OutputBaseFilename=UniversalDownloader_Setup_v{#MyAppVersion}
 ; Eigenes Icon nur, wenn icon.ico im Projektordner liegt
-#ifexist "icon.ico"
-SetupIconFile=icon.ico
+#ifexist "..\..\src\icon.ico"
+SetupIconFile=..\..\src\icon.ico
 #endif
 UninstallDisplayIcon={app}\{#MyAppExe}
 Compression=lzma2/ultra64
@@ -44,22 +44,22 @@ Name: "taskbarpin"; Description: "An &Taskleiste anheften (Verknüpfung anheften
 
 [Files]
 ; Onedir-Build (schneller Start, kein Entpacken bei jedem Start)
-#ifexist "dist\UniversalDownloader\UniversalDownloader.exe"
-Source: "dist\UniversalDownloader\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifexist "..\..\dist\UniversalDownloader\UniversalDownloader.exe"
+Source: "..\..\dist\UniversalDownloader\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
-Source: "dist\UniversalDownloader.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\UniversalDownloader.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 ; yt-dlp Standalone-EXE (damit Download auch ohne System-Python läuft, z. B. Sandbox)
-#ifexist "dist\yt-dlp.exe"
-Source: "dist\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
+#ifexist "..\..\dist\yt-dlp.exe"
+Source: "..\..\dist\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 ; Gebündeltes Python (Embeddable + yt-dlp) – falls von build_installer.py erstellt
-#ifexist "dist\python_embed\python.exe"
-Source: "dist\python_embed\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifexist "..\..\dist\python_embed\python.exe"
+Source: "..\..\dist\python_embed\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 ; ffmpeg mit ausliefern (wird von build_installer.py nach dist\ffmpeg geladen)
-#ifexist "dist\ffmpeg\bin\ffmpeg.exe"
-Source: "dist\ffmpeg\*"; DestDir: "{app}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifexist "..\..\dist\ffmpeg\bin\ffmpeg.exe"
+Source: "..\..\dist\ffmpeg\*"; DestDir: "{app}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 ; Optional: Icon für Verknüpfungen (falls nicht in EXE eingebettet)
 ; Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion

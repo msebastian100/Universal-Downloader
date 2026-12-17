@@ -22,7 +22,7 @@ if (-not $Architecture) {
 }
 
 if (-not $Version) {
-    $Version = python -c "from version import __version__; print(__version__)"
+    $Version = python -c "import sys; sys.path.insert(0, 'src'); from version import __version__; print(__version__)"
 }
 $parts = $Version.Split(".")
 while ($parts.Count -lt 4) { $parts += "0" }

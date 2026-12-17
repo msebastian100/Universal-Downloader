@@ -105,13 +105,15 @@ parts:
         audio_identify.py audio_split.py \
         requirements.txt icon.png
       do
-        if [ -f "$f" ]; then
+        if [ -f "src/$f" ]; then
+          cp "src/$f" "$CRAFT_PART_INSTALL/share/universal-downloader/"
+        elif [ -f "$f" ]; then
           cp "$f" "$CRAFT_PART_INSTALL/share/universal-downloader/"
         fi
       done
-      if [ -d plugins ]; then
+      if [ -d src/plugins ]; then
         install -d "$CRAFT_PART_INSTALL/share/universal-downloader/plugins"
-        for plugin in plugins/*.py; do
+        for plugin in src/plugins/*.py; do
           [ -f "$plugin" ] || continue
           case "$(basename "$plugin")" in
             audible_player_plugin.py) continue ;;

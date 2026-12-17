@@ -31,7 +31,7 @@ jobs:
           pip install pyinstaller
 
       - name: Build Windows executable
-        run: python build_windows.py
+        run: python packaging/build/build_windows.py
 
       - name: Pack unsigned MSIX
         run: powershell -ExecutionPolicy Bypass -File packaging/msix/build_store_msix.ps1 -Architecture ${{ matrix.arch }}

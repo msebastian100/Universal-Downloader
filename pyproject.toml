@@ -12,7 +12,7 @@ requires-python = ">=3.8"
 packages = []
 
 [tool.pyright]
-include = ["."]
+include = ["src", "."]
 exclude = [
     "**/__pycache__",
     "apt-repo",

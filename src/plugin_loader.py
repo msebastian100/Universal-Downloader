@@ -11,9 +11,11 @@ from pathlib import Path
 def plugin_directories():
     """Projekt-Plugins und der beschreibbare Ordner neben den Downloads."""
     folders = []
-    source = Path(__file__).resolve().parent / "plugins"
+    here = Path(__file__).resolve().parent
+    source = here / "plugins"
     bundled = Path(getattr(sys, "_MEIPASS", "")) / "plugins"
-    for folder in (source, bundled):
+    local = here.parent / "plugins"
+    for folder in (source, local, bundled):
         if folder.is_dir() and folder not in folders:
             folders.append(folder)
     try:

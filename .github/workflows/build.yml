@@ -37,19 +37,19 @@ jobs:
       
       - name: Build Windows executable
         run: |
-          python build_windows.py
+          python packaging/build/build_windows.py
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
       - name: Build Windows installer
         run: |
-          python build_installer.py
+          python packaging/build/build_installer.py
 
       - name: Get version from version.py
         id: get_version
         run: |
-          python -c "from version import __version__; print(f'version={__version__}')" >> $GITHUB_OUTPUT
+          python -c "import sys; sys.path.insert(0, 'src'); from version import __version__; print(f'version={__version__}')" >> $GITHUB_OUTPUT
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -128,8 +128,8 @@ jobs:
       
       - name: Build Debian package
         run: |
-          chmod +x build_linux.sh
-          ./build_linux.sh
+          chmod +x packaging/build/build_linux.sh
+          ./packaging/build/build_linux.sh
       
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
@@ -199,8 +199,8 @@ jobs:
 
       - name: Build macOS .dmg
         run: |
-          chmod +x build_mac.sh
-          ./build_mac.sh ${{ matrix.arch }}
+          chmod +x packaging/build/build_mac.sh
+          ./packaging/build/build_mac.sh ${{ matrix.arch }}
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
@@ -269,7 +269,7 @@ jobs:
           pip install pyinstaller
 
       - name: Build Windows executable
-        run: python build_windows.py
+        run: python packaging/build/build_windows.py
 
       - name: Pack unsigned MSIX
         run: powershell -ExecutionPolicy Bypass -File packaging/msix/build_store_msix.ps1 -Architecture ${{ matrix.arch }}

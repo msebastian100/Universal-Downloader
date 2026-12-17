@@ -104,7 +104,11 @@ def check_system_command(command, name=None):
 
 def check_requirements_txt():
     """Prüft ob requirements.txt existiert und alle Pakete installiert sind"""
-    requirements_file = Path("requirements.txt")
+    here = Path(__file__).resolve().parent
+    requirements_file = next(
+        (p for p in (Path("requirements.txt"), here / "requirements.txt", here.parent / "requirements.txt") if p.is_file()),
+        Path("requirements.txt"),
+    )
     if not requirements_file.exists():
         print(f"{Colors.YELLOW}⚠{Colors.END} requirements.txt nicht gefunden")
         return False, []

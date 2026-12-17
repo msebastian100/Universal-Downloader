@@ -3,20 +3,23 @@
 
 import os
 
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SRC = os.path.join(ROOT, "src")
+
 block_cipher = None
 
 # Icon-Daten hinzufügen falls vorhanden
 datas_list = []
-if os.path.exists('icon.ico'):
-    datas_list.append(('icon.ico', '.'))
-elif os.path.exists('icon.png'):
-    datas_list.append(('icon.png', '.'))
-if os.path.isdir('plugins'):
-    datas_list.append(('plugins', 'plugins'))
+if os.path.exists(os.path.join(SRC, 'icon.ico')):
+    datas_list.append((os.path.join(SRC, 'icon.ico'), '.'))
+elif os.path.exists(os.path.join(SRC, 'icon.png')):
+    datas_list.append((os.path.join(SRC, 'icon.png'), '.'))
+if os.path.isdir(os.path.join(SRC, 'plugins')):
+    datas_list.append((os.path.join(SRC, 'plugins'), 'plugins'))
 
 a = Analysis(
-    ['start.py'],
-    pathex=[],
+    [os.path.join(SRC, 'start.py')],
+    pathex=[SRC],
     binaries=[],
     datas=datas_list,
     hiddenimports=[
@@ -96,7 +99,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='icon.ico' if os.path.exists('icon.ico') else ('icon.png' if os.path.exists('icon.png') else None),
+    icon=(os.path.join(SRC, 'icon.ico') if os.path.exists(os.path.join(SRC, 'icon.ico')) else (os.path.join(SRC, 'icon.png') if os.path.exists(os.path.join(SRC, 'icon.png')) else None)),
 )
 
 coll = COLLECT(
