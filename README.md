@@ -1,6 +1,6 @@
 # Universal Downloader
 
-Ein Downloader für Videos, Hörfunk und Serien – für privaten Gebrauch.
+Ein Downloader für Videos, Hörfunk, Serien und gekaufte Kurse – für privaten Gebrauch.
 
 [![Version](https://img.shields.io/github/v/release/msebastian100/Universal-Downloader?label=Version&color=2ea44f)](https://github.com/msebastian100/Universal-Downloader/releases/latest)
 [![Release](https://img.shields.io/github/release-date/msebastian100/Universal-Downloader?label=Release)](https://github.com/msebastian100/Universal-Downloader/releases/latest)
@@ -17,7 +17,9 @@ Dieser Downloader ist nur für privaten Gebrauch bestimmt. Bitte beachten Sie di
 
 - **Video:** YouTube und öffentlich-rechtliche Mediatheken (ARD, ZDF, ORF, SWR, BR, WDR, MDR, NDR, HR, RBB, SR, Phoenix, Arte, Tagesschau, RocketBeans TV). Format MP4, MKV oder MP3, Qualitätsauswahl, Playlists.
 - **Hörfunk und Audiothek:** ARD Audiothek, ARD Sounds, die Audiotheken von BR, NDR, WDR, MDR, SWR, rbb, SR und HR, Deutschlandfunk, ORF-Radiothek, LibriVox. Ausgabe als MP3.
-- **Serien-Wächter:** prüft Sendungen und Playlists, zeigt den Seriennamen und startet den Download von dort. Doppelklick oder Rechtsklick kopiert den Link. Pro Serie eigenes Format, ARD Sounds als MP3.
+- **Kurse:** Udemy, Heise Academy und LinkedIn Learning. Mit der gespeicherten Anmeldung lassen sich gekaufte Kurse suchen und laden, einzeln oder komplett. Die Suche geht nach Kursname oder Thema und zeigt den Kursnamen mit Vorschaubild. Die Kursseite öffnet sich über ihre Adresse.
+- **Plex:** Filme und Serien vom eigenen Server. Ein Film startet direkt, eine Serie über die Folgenauswahl. Gespeichert wird die Originaldatei.
+- **Serien-Wächter:** prüft Sendungen und Playlists, zeigt den Seriennamen und startet den Download von dort. „Link kopieren“, Doppelklick oder Rechtsklick legt die Adresse in die Zwischenablage. Pro Serie eigenes Format, ARD Sounds als MP3.
 - Fortschritt mit Prozent und Geschwindigkeit, Protokoll, Update über die GitHub-Releases.
 
 ## Installation
