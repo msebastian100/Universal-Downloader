@@ -95,7 +95,7 @@ parts:
       for f in \
         start.py gui.py version.py changelog.py path_helper.py yt_dlp_helper.py \
         deezer_downloader.py deezer_auth.py spotify_downloader.py \
-        video_downloader.py audible_integration.py \
+        video_downloader.py udemy_library.py heise_library.py linkedin_library.py plex_library.py audible_integration.py \
         updater.py update_from_github.py auto_install_dependencies.py \
         install_ffmpeg.py create_shortcut.py check_dependencies.py \
         audiobook_providers.py audiobook_search.py stream_automation.py \

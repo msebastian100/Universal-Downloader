@@ -52,6 +52,26 @@ try:
 except ImportError:
     mediathek_search = None
 
+try:
+    import udemy_library
+except ImportError:
+    udemy_library = None
+
+try:
+    import heise_library
+except ImportError:
+    heise_library = None
+
+try:
+    import linkedin_library
+except ImportError:
+    linkedin_library = None
+
+try:
+    import plex_library
+except ImportError:
+    plex_library = None
+
 # Anzeigenamen für Video-Sender (Dialog "Unterstützte Sender")
 VIDEO_SENDER_DISPLAY_NAMES = {
     "youtube": "YouTube",
@@ -71,6 +91,9 @@ VIDEO_SENDER_DISPLAY_NAMES = {
     "phoenix": "Phoenix",
     "tagesschau": "Tagesschau",
     "arte": "Arte",
+    "udemy": "Udemy",
+    "heise": "Heise Academy",
+    "linkedin": "LinkedIn Learning",
 }
 
 # Import Spotify Downloader
@@ -4286,6 +4309,895 @@ class DeezerDownloaderGUI:
         ttk.Button(bf, text="Speichern", command=save, style="Download.TButton").pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(bf, text="Abbrechen", command=d.destroy, style="Download.TButton").pack(side=tk.LEFT)
 
+    def show_linkedin_library_dialog(self, initial_url=None):
+        """Eigene LinkedIn-Learning-Kurse: Kurs wählen, einzelne Folgen oder alle laden."""
+        if linkedin_library is None:
+            messagebox.showerror("LinkedIn Learning", "Modul linkedin_library.py fehlt.")
+            return
+        account = None
+        for acc in self.settings.get("video_accounts", []):
+            if acc.get("service") == "LinkedIn Learning" and (acc.get("cookies") or "").strip():
+                account = acc
+                break
+        if account is None:
+            messagebox.showinfo(
+                "LinkedIn Learning",
+                "Für die eigenen Kurse fehlt die Anmeldung.\n\n"
+                "Einstellungen → Anmeldung → Dienst „LinkedIn Learning“.\n"
+                "Auf www.linkedin.com/learning einloggen und die Cookies dieser Seite exportieren "
+                "(„Get cookies.txt LOCALLY“, „Nur diese Seite“).",
+            )
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title("LinkedIn Learning")
+        win.transient(self.root)
+        self._apply_dark_toplevel(win)
+        self._fit_dialog(win, 980, 640, 760, 480)
+        main = ttk.Frame(win, padding="12", style="Download.TFrame")
+        main.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(
+            main,
+            text="Begonnene und gespeicherte Kurse dieses Kontos. Kurs anklicken, Folgen auswählen und laden. "
+            "Folgen ohne Videodatei bleiben im LinkedIn-Player.",
+            font=("Arial", 10),
+            wraplength=920,
+        ).pack(anchor=tk.W, pady=(0, 8))
+        status_var = tk.StringVar(value="Lade Kurse…")
+        ttk.Label(main, textvariable=status_var, font=("Arial", 11)).pack(anchor=tk.W, pady=(0, 6))
+        filter_row = ttk.Frame(main, style="Download.TFrame")
+        filter_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(filter_row, text="Suche:", font=("Arial", 13)).pack(side=tk.LEFT, padx=(0, 4))
+        filter_var = tk.StringVar()
+        ttk.Entry(filter_row, textvariable=filter_var, font=("Arial", 14), style="Download.TEntry").pack(
+            side=tk.LEFT, fill=tk.X, expand=True, ipady=4,
+        )
+        body = ttk.Frame(main, style="Download.TFrame")
+        body.pack(fill=tk.BOTH, expand=True)
+        body.columnconfigure(0, weight=1, uniform="linkedin")
+        body.columnconfigure(1, weight=2, uniform="linkedin")
+        body.rowconfigure(0, weight=1)
+        card = getattr(self, "_tk_bg_card", "#424242")
+        fg = getattr(self, "_tk_fg_text", "#e8e8e8")
+        sel = getattr(self, "_tk_btn_bg", "#4a4a4a")
+        courses_frame = ttk.LabelFrame(body, text="Eigene Kurse", padding="8", style="Download.TLabelframe")
+        courses_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        courses_lb = tk.Listbox(
+            courses_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        courses_lb.pack(fill=tk.BOTH, expand=True)
+        lectures_frame = ttk.LabelFrame(body, text="Folgen", padding="8", style="Download.TLabelframe")
+        lectures_frame.grid(row=0, column=1, sticky="nsew")
+        lectures_lb = tk.Listbox(
+            lectures_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            selectmode=tk.EXTENDED, bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        lectures_lb.pack(fill=tk.BOTH, expand=True)
+        all_courses: List[Dict] = []
+        shown_courses: List[Dict] = []
+        shown_lectures: List[Dict] = []
+        load_generation = {"courses": 0, "lectures": 0}
+        pending_slug = ""
+        if initial_url:
+            _action, normalized = linkedin_library.prepare_url(initial_url)
+            if _action == "course":
+                pending_slug = normalized.rstrip("/").rsplit("/", 1)[-1]
+
+        def refresh_courses(*_args):
+            query = filter_var.get().strip().casefold()
+            courses_lb.delete(0, tk.END)
+            shown_courses.clear()
+            for course in all_courses:
+                title = course.get("title") or ""
+                if query and query not in title.casefold():
+                    continue
+                shown_courses.append(course)
+                courses_lb.insert(tk.END, title)
+
+        def apply_courses(courses, error):
+            if not win.winfo_exists():
+                return
+            if error:
+                status_var.set(error)
+                return
+            all_courses.clear()
+            all_courses.extend(courses)
+            if pending_slug and not any(item.get("slug") == pending_slug for item in all_courses):
+                all_courses.insert(0, {
+                    "slug": pending_slug,
+                    "title": pending_slug.replace("-", " "),
+                    "url": f"https://www.linkedin.com/learning/{pending_slug}",
+                })
+            refresh_courses()
+            status_var.set(f"{len(all_courses)} Kurse" if all_courses else "Keine begonnenen oder gespeicherten Kurse.")
+            if len(shown_courses) == 1 and not pending_slug:
+                courses_lb.selection_set(0)
+                load_lectures(shown_courses[0])
+            if pending_slug:
+                for index, course in enumerate(shown_courses):
+                    if course.get("slug") == pending_slug:
+                        courses_lb.selection_set(index)
+                        courses_lb.see(index)
+                        load_lectures(course)
+                        break
+
+        def load_courses():
+            generation = load_generation["courses"] + 1
+            load_generation["courses"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    courses = linkedin_library.list_courses(cookies)
+                    err = None
+                except linkedin_library.LinkedInLibraryError as exc:
+                    courses, err = [], str(exc)
+                except Exception as exc:
+                    courses, err = [], f"Kurse konnten nicht geladen werden: {exc}"
+                self.root.after(0, lambda: load_generation["courses"] == generation and apply_courses(courses, err))
+
+            status_var.set("Lade Kurse…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def apply_lectures(course, lectures, skipped, error):
+            if not win.winfo_exists():
+                return
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            if error:
+                status_var.set(error)
+                return
+            shown_lectures.extend(lectures)
+            for index, lecture in enumerate(lectures, start=1):
+                chapter = (lecture.get("chapter") or "").strip()
+                title = lecture.get("title") or "Folge"
+                label = f"{index:02d}  {chapter} — {title}" if chapter else f"{index:02d}  {title}"
+                lectures_lb.insert(tk.END, label)
+            extra = f", {skipped} andere Einträge ausgelassen" if skipped else ""
+            status_var.set(f"{course.get('title')} — {len(lectures)} Videos{extra}")
+
+        def load_lectures(course):
+            generation = load_generation["lectures"] + 1
+            load_generation["lectures"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    lectures, skipped = linkedin_library.list_lectures(cookies, course)
+                    err = None
+                except linkedin_library.LinkedInLibraryError as exc:
+                    lectures, skipped, err = [], 0, str(exc)
+                except Exception as exc:
+                    lectures, skipped, err = [], 0, f"Folgen konnten nicht geladen werden: {exc}"
+                self.root.after(
+                    0,
+                    lambda: load_generation["lectures"] == generation and apply_lectures(course, lectures, skipped, err),
+                )
+
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            status_var.set(f"Lade Folgen von „{course.get('title') or 'Kurs'}“…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_course_select(_event=None):
+            sel_idx = courses_lb.curselection()
+            if not sel_idx:
+                return
+            index = sel_idx[0]
+            if 0 <= index < len(shown_courses):
+                load_lectures(shown_courses[index])
+
+        def queue_lectures(lectures):
+            if not lectures:
+                messagebox.showinfo("LinkedIn Learning", "Keine Folgen ausgewählt.", parent=win)
+                return
+            course_title = ""
+            sel_idx = courses_lb.curselection()
+            if sel_idx and 0 <= sel_idx[0] < len(shown_courses):
+                course_title = shown_courses[sel_idx[0]].get("title") or ""
+            for index, lecture in enumerate(lectures, start=1):
+                self._add_to_download_queue(
+                    lecture["url"],
+                    episode_info={
+                        "title": lecture.get("title") or "",
+                        "series_name": course_title,
+                        "series": course_title,
+                        "episode_number": index,
+                    },
+                    show_dialog=False,
+                    display_title=lecture.get("title") or "",
+                )
+            if VideoDownloader is not None and not getattr(self, "video_downloader", None):
+                self.video_download_path = Path(self.video_path_var.get())
+                self.video_downloader = VideoDownloader(
+                    download_path=str(self.video_download_path),
+                    quality=self.video_quality_var.get(),
+                    output_format=self.video_format_var.get(),
+                    gui_instance=self,
+                )
+            self._update_queue_status()
+            running = getattr(self, "video_download_process", None) is not None or (
+                hasattr(self, "video_download_episodes_total") and self.video_download_episodes_total > 0
+            )
+            if not running:
+                self._video_queue_hold = False
+                self.video_download_cancelled = False
+                self.video_download_queue_processing = True
+                self.video_log(f"📋 Starte Queue-Download: {len(self.video_download_queue)} Downloads")
+                self._process_download_queue()
+            try:
+                for tab_id in self.notebook.tabs():
+                    if "Video" in self.notebook.tab(tab_id, "text"):
+                        self.notebook.select(tab_id)
+                        break
+            except Exception:
+                pass
+            messagebox.showinfo("LinkedIn Learning", f"{len(lectures)} Folgen werden geladen.", parent=win)
+
+        def queue_selected():
+            chosen = [shown_lectures[index] for index in lectures_lb.curselection() if 0 <= index < len(shown_lectures)]
+            if not chosen:
+                messagebox.showinfo("LinkedIn Learning", "Bitte Folgen auswählen oder „Alle laden“.", parent=win)
+                return
+            queue_lectures(chosen)
+
+        def queue_all():
+            if not shown_lectures:
+                messagebox.showinfo("LinkedIn Learning", "Bitte zuerst einen Kurs anklicken.", parent=win)
+                return
+            queue_lectures(list(shown_lectures))
+
+        courses_lb.bind("<<ListboxSelect>>", on_course_select)
+        filter_var.trace_add("write", refresh_courses)
+        btn = ttk.Frame(main, style="Download.TFrame")
+        btn.pack(fill=tk.X, pady=(8, 0))
+        for col, (text, cmd) in enumerate((
+            ("Alle laden", queue_all),
+            ("Auswahl laden", queue_selected),
+            ("Schließen", win.destroy),
+        )):
+            btn.columnconfigure(col, weight=1, uniform="linkedin_buttons")
+            ttk.Button(btn, text=text, command=cmd, style="Download.TButton").grid(
+                row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0),
+            )
+        load_courses()
+
+    def show_plex_library_dialog(self, page_url: str):
+        """Serie wie in der Mediathek auswählen. Ein Film startet sofort."""
+        if plex_library is None:
+            messagebox.showerror("Plex", "Modul plex_library.py fehlt.")
+            return
+        account = None
+        for acc in self.settings.get("video_accounts", []):
+            if acc.get("service") == "Plex" and (acc.get("cookies") or "").strip():
+                account = acc
+                break
+        if account is None:
+            messagebox.showinfo(
+                "Plex",
+                "Für den eigenen Server fehlt die Anmeldung.\n\n"
+                "Einstellungen → Anmeldung → Dienst „Plex“ → „Bei Plex anmelden“.",
+            )
+            return
+        self.video_download_path = Path(self.video_path_var.get())
+        self.video_log("Plex: Titel wird gelesen…")
+        self.video_status_var.set("Plex: Titel wird gelesen…")
+        cookies = account.get("cookies") or ""
+
+        def start_movie(item: Dict):
+            container = (item.get("container") or "mkv").lower()
+            if container not in ("mp4", "mkv", "m4v", "avi", "mov", "webm", "ts"):
+                container = "mkv"
+            title = item.get("title") or "Plex"
+            self.video_log(f"Plex: „{title}“ wird geladen.")
+            self.video_download_button.config(state=tk.DISABLED)
+            if hasattr(self, "video_cancel_button"):
+                self.video_cancel_button.config(state=tk.NORMAL)
+            self.video_progress_var.set(0)
+            self.video_progress_bar.config(mode="determinate", maximum=100)
+            self.video_status_var.set("Download läuft...")
+            self.video_download_cancelled = False
+            queue_item = {"format": container, "display_title": title}
+            threading.Thread(
+                target=self.video_download_thread,
+                args=(item["url"], queue_item),
+                daemon=True,
+            ).start()
+
+        def start_series(heading: str, items: List[Dict]):
+            show_name = next((item.get("show") for item in items if item.get("show")), heading) or "Plex"
+            seasons: Dict = {}
+            for item in items:
+                season = item.get("season")
+                if season is None:
+                    season = 1
+                container = (item.get("container") or "mkv").lower()
+                episode = {
+                    "title": item.get("title") or "Folge",
+                    "episode_number": item.get("episode"),
+                    "duration_string": item.get("duration_string") or "",
+                    "broadcast_date": item.get("broadcast_date") or "",
+                    "url": item.get("url"),
+                    "series": show_name,
+                    "series_name": show_name,
+                    "season_number": season,
+                    "kind": "plex",
+                    "container": container,
+                    "output_format": container,
+                }
+                if season == 0:
+                    episode["section_title"] = "Extras"
+                seasons.setdefault(season, []).append(episode)
+            series_data = {
+                "series_name": show_name,
+                "seasons": seasons,
+                "total_episodes": sum(len(rows) for rows in seasons.values()),
+            }
+            self.video_log(f"Plex: {series_data['total_episodes']} Folgen in {len(seasons)} Staffeln.")
+            self.video_status_var.set("Staffeln und Folgen auswählen")
+            selected = self.show_series_selection_dialog(series_data, is_youtube_playlist=False)
+            if not selected:
+                self.video_log("Plex: Auswahl abgebrochen.")
+                self.video_status_var.set("Bereit")
+                return
+            self.video_log(f"Plex: {len(selected)} Folgen ausgewählt.")
+            self.video_download_button.config(state=tk.DISABLED)
+            if hasattr(self, "video_cancel_button"):
+                self.video_cancel_button.config(state=tk.NORMAL)
+            self.video_progress_var.set(0)
+            self.video_progress_bar.config(mode="determinate", maximum=100)
+            self.video_status_var.set("Download läuft...")
+            self.video_download_cancelled = False
+            self.video_download_cancel_current_only = False
+            self.video_download_episodes_total = len(selected)
+            threading.Thread(
+                target=self.video_download_episodes_thread,
+                args=(selected,),
+                daemon=True,
+            ).start()
+
+        def apply(heading, items, error):
+            if error:
+                self.video_status_var.set("Bereit")
+                messagebox.showerror("Plex", error)
+                return
+            if len(items) == 1 and items[0].get("kind") == "movie":
+                start_movie(items[0])
+                return
+            if not items:
+                self.video_status_var.set("Bereit")
+                messagebox.showinfo("Plex", "Dazu gibt es keine lokale Videodatei.")
+                return
+            start_series(heading, items)
+
+        def work():
+            try:
+                heading, items = plex_library.list_items(cookies, page_url)
+                err = None
+            except plex_library.PlexLibraryError as exc:
+                heading, items, err = "", [], str(exc)
+            except Exception as exc:
+                heading, items, err = "", [], f"Plex konnte nicht gelesen werden: {exc}"
+            self.root.after(0, lambda: apply(heading, items, err))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_heise_library_dialog(self, initial_url=None):
+        """Gekaufte heise-academy-Kurse: Kurs wählen, einzelne Folgen oder alle laden."""
+        if heise_library is None:
+            messagebox.showerror("Heise Academy", "Modul heise_library.py fehlt.")
+            return
+        account = None
+        for acc in self.settings.get("video_accounts", []):
+            if acc.get("service") == "Heise Academy" and (acc.get("cookies") or "").strip():
+                account = acc
+                break
+        if account is None:
+            messagebox.showinfo(
+                "Heise Academy",
+                "Für die gekauften Kurse fehlt die Anmeldung.\n\n"
+                "Einstellungen → Anmeldung → Dienst „Heise Academy“.\n"
+                "Auf app.heise-academy.de einloggen und die Cookies dieser Seite exportieren "
+                "(„Get cookies.txt LOCALLY“, „Nur diese Seite“).",
+            )
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title("Heise Academy")
+        win.transient(self.root)
+        self._apply_dark_toplevel(win)
+        self._fit_dialog(win, 980, 640, 760, 480)
+        main = ttk.Frame(win, padding="12", style="Download.TFrame")
+        main.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(
+            main,
+            text="Gekaufte Kurse dieses Kontos. Kurs anklicken, Folgen auswählen und laden. "
+            "Texte und Quizze werden ausgelassen.",
+            font=("Arial", 10),
+            wraplength=920,
+        ).pack(anchor=tk.W, pady=(0, 8))
+        status_var = tk.StringVar(value="Lade Kurse…")
+        ttk.Label(main, textvariable=status_var, font=("Arial", 11)).pack(anchor=tk.W, pady=(0, 6))
+        filter_row = ttk.Frame(main, style="Download.TFrame")
+        filter_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(filter_row, text="Suche:", font=("Arial", 13)).pack(side=tk.LEFT, padx=(0, 4))
+        filter_var = tk.StringVar()
+        ttk.Entry(filter_row, textvariable=filter_var, font=("Arial", 14), style="Download.TEntry").pack(
+            side=tk.LEFT, fill=tk.X, expand=True, ipady=4,
+        )
+        body = ttk.Frame(main, style="Download.TFrame")
+        body.pack(fill=tk.BOTH, expand=True)
+        body.columnconfigure(0, weight=1, uniform="heise")
+        body.columnconfigure(1, weight=2, uniform="heise")
+        body.rowconfigure(0, weight=1)
+        card = getattr(self, "_tk_bg_card", "#424242")
+        fg = getattr(self, "_tk_fg_text", "#e8e8e8")
+        sel = getattr(self, "_tk_btn_bg", "#4a4a4a")
+        courses_frame = ttk.LabelFrame(body, text="Gekaufte Kurse", padding="8", style="Download.TLabelframe")
+        courses_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        courses_lb = tk.Listbox(
+            courses_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        courses_lb.pack(fill=tk.BOTH, expand=True)
+        lectures_frame = ttk.LabelFrame(body, text="Folgen", padding="8", style="Download.TLabelframe")
+        lectures_frame.grid(row=0, column=1, sticky="nsew")
+        lectures_lb = tk.Listbox(
+            lectures_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            selectmode=tk.EXTENDED, bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        lectures_lb.pack(fill=tk.BOTH, expand=True)
+        all_courses: List[Dict] = []
+        shown_courses: List[Dict] = []
+        shown_lectures: List[Dict] = []
+        load_generation = {"courses": 0, "lectures": 0}
+        pending_slug = ""
+        if initial_url:
+            parts = [part for part in str(initial_url).split("?")[0].split("/") if part]
+            if "videokurse" in parts:
+                index = parts.index("videokurse")
+                if index + 1 < len(parts):
+                    pending_slug = parts[index + 1]
+
+        def refresh_courses(*_args):
+            query = filter_var.get().strip().casefold()
+            courses_lb.delete(0, tk.END)
+            shown_courses.clear()
+            for course in all_courses:
+                title = course.get("title") or ""
+                if query and query not in title.casefold():
+                    continue
+                shown_courses.append(course)
+                courses_lb.insert(tk.END, title)
+
+        def apply_courses(courses, error):
+            if not win.winfo_exists():
+                return
+            if error:
+                status_var.set(error)
+                return
+            all_courses.clear()
+            all_courses.extend(courses)
+            refresh_courses()
+            status_var.set(f"{len(all_courses)} Kurse" if courses else "Keine Kurse auf diesem Konto.")
+            if pending_slug:
+                for index, course in enumerate(shown_courses):
+                    if course.get("slug") == pending_slug:
+                        courses_lb.selection_set(index)
+                        courses_lb.see(index)
+                        load_lectures(course)
+                        break
+
+        def load_courses():
+            generation = load_generation["courses"] + 1
+            load_generation["courses"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    courses = heise_library.list_courses(cookies)
+                    err = None
+                except heise_library.HeiseLibraryError as exc:
+                    courses, err = [], str(exc)
+                except Exception as exc:
+                    courses, err = [], f"Kurse konnten nicht geladen werden: {exc}"
+                self.root.after(0, lambda: load_generation["courses"] == generation and apply_courses(courses, err))
+
+            status_var.set("Lade Kurse…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def apply_lectures(course, lectures, skipped, error):
+            if not win.winfo_exists():
+                return
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            if error:
+                status_var.set(error)
+                return
+            shown_lectures.extend(lectures)
+            for index, lecture in enumerate(lectures, start=1):
+                chapter = (lecture.get("chapter") or "").strip()
+                title = lecture.get("title") or "Folge"
+                label = f"{index:02d}  {chapter} — {title}" if chapter else f"{index:02d}  {title}"
+                lectures_lb.insert(tk.END, label)
+            extra = f", {skipped} andere Einträge ausgelassen" if skipped else ""
+            status_var.set(f"{course.get('title')} — {len(lectures)} Videos{extra}")
+
+        def load_lectures(course):
+            generation = load_generation["lectures"] + 1
+            load_generation["lectures"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    lectures, skipped = heise_library.list_lectures(cookies, course)
+                    err = None
+                except heise_library.HeiseLibraryError as exc:
+                    lectures, skipped, err = [], 0, str(exc)
+                except Exception as exc:
+                    lectures, skipped, err = [], 0, f"Folgen konnten nicht geladen werden: {exc}"
+                self.root.after(
+                    0,
+                    lambda: load_generation["lectures"] == generation and apply_lectures(course, lectures, skipped, err),
+                )
+
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            status_var.set(f"Lade Folgen von „{course.get('title') or 'Kurs'}“…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_course_select(_event=None):
+            sel_idx = courses_lb.curselection()
+            if not sel_idx:
+                return
+            index = sel_idx[0]
+            if 0 <= index < len(shown_courses):
+                load_lectures(shown_courses[index])
+
+        def queue_lectures(lectures):
+            if not lectures:
+                messagebox.showinfo("Heise Academy", "Keine Folgen ausgewählt.", parent=win)
+                return
+            course_title = ""
+            sel_idx = courses_lb.curselection()
+            if sel_idx and 0 <= sel_idx[0] < len(shown_courses):
+                course_title = shown_courses[sel_idx[0]].get("title") or ""
+            for index, lecture in enumerate(lectures, start=1):
+                self._add_to_download_queue(
+                    lecture["url"],
+                    episode_info={
+                        "title": lecture.get("title") or "",
+                        "series_name": course_title,
+                        "series": course_title,
+                        "episode_number": index,
+                    },
+                    show_dialog=False,
+                    display_title=lecture.get("title") or "",
+                )
+            if VideoDownloader is not None and not getattr(self, "video_downloader", None):
+                self.video_download_path = Path(self.video_path_var.get())
+                self.video_downloader = VideoDownloader(
+                    download_path=str(self.video_download_path),
+                    quality=self.video_quality_var.get(),
+                    output_format=self.video_format_var.get(),
+                    gui_instance=self,
+                )
+            self._update_queue_status()
+            running = getattr(self, "video_download_process", None) is not None or (
+                hasattr(self, "video_download_episodes_total") and self.video_download_episodes_total > 0
+            )
+            if not running:
+                self._video_queue_hold = False
+                self.video_download_cancelled = False
+                self.video_download_queue_processing = True
+                self.video_log(f"📋 Starte Queue-Download: {len(self.video_download_queue)} Downloads")
+                self._process_download_queue()
+            try:
+                for tab_id in self.notebook.tabs():
+                    if "Video" in self.notebook.tab(tab_id, "text"):
+                        self.notebook.select(tab_id)
+                        break
+            except Exception:
+                pass
+            messagebox.showinfo("Heise Academy", f"{len(lectures)} Folgen werden geladen.", parent=win)
+
+        def queue_selected():
+            chosen = [shown_lectures[index] for index in lectures_lb.curselection() if 0 <= index < len(shown_lectures)]
+            if not chosen:
+                messagebox.showinfo("Heise Academy", "Bitte Folgen auswählen oder „Alle laden“.", parent=win)
+                return
+            queue_lectures(chosen)
+
+        def queue_all():
+            if not shown_lectures:
+                messagebox.showinfo("Heise Academy", "Bitte zuerst einen Kurs anklicken.", parent=win)
+                return
+            queue_lectures(list(shown_lectures))
+
+        courses_lb.bind("<<ListboxSelect>>", on_course_select)
+        filter_var.trace_add("write", refresh_courses)
+        btn = ttk.Frame(main, style="Download.TFrame")
+        btn.pack(fill=tk.X, pady=(8, 0))
+        for col, (text, cmd) in enumerate((
+            ("Alle laden", queue_all),
+            ("Auswahl laden", queue_selected),
+            ("Schließen", win.destroy),
+        )):
+            btn.columnconfigure(col, weight=1, uniform="heise_buttons")
+            ttk.Button(btn, text=text, command=cmd, style="Download.TButton").grid(
+                row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0),
+            )
+        load_courses()
+
+    def show_udemy_library_dialog(self, initial_url=None):
+        """Gekaufte Udemy-Kurse: Kurs wählen, einzelne Folgen oder alle laden."""
+        if udemy_library is None:
+            messagebox.showerror("Udemy", "Modul udemy_library.py fehlt.")
+            return
+        account = None
+        for acc in self.settings.get("video_accounts", []):
+            if acc.get("service") == "Udemy" and (acc.get("cookies") or "").strip():
+                account = acc
+                break
+        if account is None:
+            messagebox.showinfo(
+                "Udemy",
+                "Für die gekauften Kurse fehlt die Anmeldung.\n\n"
+                "Einstellungen → Anmeldung → Dienst „Udemy“.\n"
+                "Auf udemy.com einloggen und die Cookies dieser Seite exportieren "
+                "(„Get cookies.txt LOCALLY“, „Nur diese Seite“).",
+            )
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title("Udemy-Kurse")
+        win.transient(self.root)
+        self._apply_dark_toplevel(win)
+        self._fit_dialog(win, 980, 640, 760, 480)
+        main = ttk.Frame(win, padding="12", style="Download.TFrame")
+        main.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(
+            main,
+            text="Gekaufte Kurse dieses Kontos. Kurs anklicken, Folgen auswählen und laden. "
+            "Texte und Quizze werden ausgelassen. Geschützte Videos kann der Downloader nicht speichern.",
+            font=("Arial", 10),
+            wraplength=920,
+        ).pack(anchor=tk.W, pady=(0, 8))
+        status_var = tk.StringVar(value="Lade Kurse…")
+        ttk.Label(main, textvariable=status_var, font=("Arial", 11)).pack(anchor=tk.W, pady=(0, 6))
+
+        filter_row = ttk.Frame(main, style="Download.TFrame")
+        filter_row.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(filter_row, text="Suche:", font=("Arial", 13)).pack(side=tk.LEFT, padx=(0, 4))
+        filter_var = tk.StringVar()
+        ttk.Entry(filter_row, textvariable=filter_var, font=("Arial", 14), style="Download.TEntry").pack(
+            side=tk.LEFT, fill=tk.X, expand=True, ipady=4,
+        )
+
+        body = ttk.Frame(main, style="Download.TFrame")
+        body.pack(fill=tk.BOTH, expand=True)
+        body.columnconfigure(0, weight=1, uniform="udemy")
+        body.columnconfigure(1, weight=2, uniform="udemy")
+        body.rowconfigure(0, weight=1)
+        card = getattr(self, "_tk_bg_card", "#424242")
+        fg = getattr(self, "_tk_fg_text", "#e8e8e8")
+        sel = getattr(self, "_tk_btn_bg", "#4a4a4a")
+
+        courses_frame = ttk.LabelFrame(body, text="Gekaufte Kurse", padding="8", style="Download.TLabelframe")
+        courses_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        courses_lb = tk.Listbox(
+            courses_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        courses_lb.pack(fill=tk.BOTH, expand=True)
+
+        lectures_frame = ttk.LabelFrame(body, text="Folgen", padding="8", style="Download.TLabelframe")
+        lectures_frame.grid(row=0, column=1, sticky="nsew")
+        lectures_lb = tk.Listbox(
+            lectures_frame, font=("Arial", 13), exportselection=False, activestyle="none",
+            selectmode=tk.EXTENDED, bg=card, fg=fg, selectbackground=sel, highlightthickness=0,
+        )
+        lectures_lb.pack(fill=tk.BOTH, expand=True)
+
+        all_courses: List[Dict] = []
+        shown_courses: List[Dict] = []
+        shown_lectures: List[Dict] = []
+        load_generation = {"courses": 0, "lectures": 0}
+        pending_slug = ""
+        if initial_url:
+            parts = [part for part in str(initial_url).split("?")[0].split("/") if part]
+            if "course" in parts:
+                index = parts.index("course")
+                if index + 1 < len(parts):
+                    pending_slug = parts[index + 1]
+
+        def refresh_courses(*_args):
+            query = filter_var.get().strip().casefold()
+            courses_lb.delete(0, tk.END)
+            shown_courses.clear()
+            for course in all_courses:
+                title = course.get("title") or ""
+                if query and query not in title.casefold():
+                    continue
+                shown_courses.append(course)
+                count = course.get("lecture_count")
+                suffix = f"  ({count})" if isinstance(count, int) else ""
+                courses_lb.insert(tk.END, f"{title}{suffix}")
+
+        def apply_courses(courses, error):
+            if not win.winfo_exists():
+                return
+            if error:
+                status_var.set(error)
+                return
+            all_courses.clear()
+            all_courses.extend(courses)
+            refresh_courses()
+            status_var.set(f"{len(all_courses)} Kurse")
+            if pending_slug:
+                for index, course in enumerate(shown_courses):
+                    if course.get("slug") == pending_slug:
+                        courses_lb.selection_set(index)
+                        courses_lb.see(index)
+                        load_lectures(course)
+                        break
+
+        def load_courses():
+            generation = load_generation["courses"] + 1
+            load_generation["courses"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    courses = udemy_library.list_courses(cookies)
+                    err = None
+                except udemy_library.UdemyLibraryError as exc:
+                    courses, err = [], str(exc)
+                except Exception as exc:
+                    courses, err = [], f"Kurse konnten nicht geladen werden: {exc}"
+                self.root.after(0, lambda: load_generation["courses"] == generation and apply_courses(courses, err))
+
+            status_var.set("Lade Kurse…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def apply_lectures(course, lectures, skipped, error):
+            if not win.winfo_exists():
+                return
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            if error:
+                status_var.set(error)
+                return
+            shown_lectures.extend(lectures)
+            for index, lecture in enumerate(lectures, start=1):
+                chapter = (lecture.get("chapter") or "").strip()
+                title = lecture.get("title") or "Folge"
+                label = f"{index:02d}  {chapter} — {title}" if chapter else f"{index:02d}  {title}"
+                if lecture.get("drm"):
+                    label += "  (geschützt)"
+                lectures_lb.insert(tk.END, label)
+            extra = f", {skipped} andere Einträge ausgelassen" if skipped else ""
+            status_var.set(f"{course.get('title')} — {len(lectures)} Videos{extra}")
+
+        def load_lectures(course):
+            generation = load_generation["lectures"] + 1
+            load_generation["lectures"] = generation
+            cookies = account.get("cookies") or ""
+
+            def work():
+                try:
+                    lectures, skipped = udemy_library.list_lectures(cookies, course)
+                    err = None
+                except udemy_library.UdemyLibraryError as exc:
+                    lectures, skipped, err = [], 0, str(exc)
+                except Exception as exc:
+                    lectures, skipped, err = [], 0, f"Folgen konnten nicht geladen werden: {exc}"
+                self.root.after(
+                    0,
+                    lambda: load_generation["lectures"] == generation and apply_lectures(course, lectures, skipped, err),
+                )
+
+            lectures_lb.delete(0, tk.END)
+            shown_lectures.clear()
+            status_var.set(f"Lade Folgen von „{course.get('title') or 'Kurs'}“…")
+            threading.Thread(target=work, daemon=True).start()
+
+        def on_course_select(_event=None):
+            sel_idx = courses_lb.curselection()
+            if not sel_idx:
+                return
+            index = sel_idx[0]
+            if not (0 <= index < len(shown_courses)):
+                return
+            load_lectures(shown_courses[index])
+
+        def queue_lectures(lectures):
+            pending = [lecture for lecture in lectures if not lecture.get("drm")]
+            protected = len(lectures) - len(pending)
+            if not pending:
+                messagebox.showinfo(
+                    "Udemy",
+                    "Diese Folgen sind geschützt und können nicht gespeichert werden." if protected else "Keine Folgen ausgewählt.",
+                    parent=win,
+                )
+                return
+            course_title = ""
+            sel_idx = courses_lb.curselection()
+            if sel_idx and 0 <= sel_idx[0] < len(shown_courses):
+                course_title = shown_courses[sel_idx[0]].get("title") or ""
+            for index, lecture in enumerate(pending, start=1):
+                self._add_to_download_queue(
+                    lecture["url"],
+                    episode_info={
+                        "title": lecture.get("title") or "",
+                        "series_name": course_title,
+                        "series": course_title,
+                        "episode_number": index,
+                    },
+                    show_dialog=False,
+                    display_title=lecture.get("title") or "",
+                )
+            if VideoDownloader is not None and not getattr(self, "video_downloader", None):
+                self.video_download_path = Path(self.video_path_var.get())
+                self.video_downloader = VideoDownloader(
+                    download_path=str(self.video_download_path),
+                    quality=self.video_quality_var.get(),
+                    output_format=self.video_format_var.get(),
+                    gui_instance=self,
+                )
+            self._update_queue_status()
+            running = getattr(self, "video_download_process", None) is not None or (
+                hasattr(self, "video_download_episodes_total") and self.video_download_episodes_total > 0
+            )
+            if not running:
+                self._video_queue_hold = False
+                self.video_download_cancelled = False
+                self.video_download_queue_processing = True
+                self.video_log(f"📋 Starte Queue-Download: {len(self.video_download_queue)} Downloads")
+                self._process_download_queue()
+            try:
+                for tab_id in self.notebook.tabs():
+                    if "Video" in self.notebook.tab(tab_id, "text"):
+                        self.notebook.select(tab_id)
+                        break
+            except Exception:
+                pass
+            note = f" {protected} geschützte Folgen bleiben aus." if protected else ""
+            messagebox.showinfo("Udemy", f"{len(pending)} Folgen werden geladen.{note}", parent=win)
+
+        def queue_selected():
+            chosen = []
+            for index in lectures_lb.curselection():
+                if 0 <= index < len(shown_lectures):
+                    chosen.append(shown_lectures[index])
+            if not chosen:
+                messagebox.showinfo("Udemy", "Bitte Folgen auswählen oder „Alle laden“.", parent=win)
+                return
+            queue_lectures(chosen)
+
+        def queue_all():
+            if not shown_lectures:
+                messagebox.showinfo("Udemy", "Bitte zuerst einen Kurs anklicken.", parent=win)
+                return
+            queue_lectures(list(shown_lectures))
+
+        courses_lb.bind("<<ListboxSelect>>", on_course_select)
+        filter_var.trace_add("write", refresh_courses)
+
+        btn = ttk.Frame(main, style="Download.TFrame")
+        btn.pack(fill=tk.X, pady=(8, 0))
+        for col, (text, cmd) in enumerate((
+            ("Alle laden", queue_all),
+            ("Auswahl laden", queue_selected),
+            ("Schließen", win.destroy),
+        )):
+            btn.columnconfigure(col, weight=1, uniform="udemy_buttons")
+            ttk.Button(btn, text=text, command=cmd, style="Download.TButton").grid(
+                row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0),
+            )
+        load_courses()
+
     def show_series_watch_dialog(self):
         """Dialog: Serien-URLs überwachen (Mediathek-Playlist), neue Folgen melden."""
         if series_watch is None:
@@ -4571,14 +5483,6 @@ class DeezerDownloaderGUI:
                 return None
             return self._series_watch_list_state_index(lb, s[0])
 
-        ttk.Button(btn_fr, text="➕ Hinzufügen", command=add_item, style="Download.TButton").pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btn_fr, text="🗑️ Entfernen", command=remove_item, style="Download.TButton").pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_fr, text="🔄 Jetzt prüfen", command=run_check_now, style="Download.TButton").pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_fr, text="⬇ Auto-DL umschalten", command=toggle_auto_download, style="Download.TButton").pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_fr, text="Schließen", command=win.destroy, style="Download.TButton").pack(side=tk.RIGHT, padx=6)
-        btn_fr2 = ttk.Frame(main, style="Download.TFrame")
-        btn_fr2.pack(fill=tk.X, pady=(0, 4))
-
         def _with_sel(fn):
             i = sel_idx()
             if i is None:
@@ -4586,10 +5490,31 @@ class DeezerDownloaderGUI:
                 return
             fn(i)
 
-        ttk.Button(btn_fr2, text="☑ Folgen habe ich…", command=lambda: _with_sel(lambda i: self._series_watch_owned_episodes_dialog(win, i)), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(btn_fr2, text="📦 Download-Format…", command=lambda: _with_sel(lambda i: self._series_watch_format_dialog(win, i, refresh_list)), style="Download.TButton").pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_fr2, text="⚡ Schnell Staffel 1…n", command=lambda: _with_sel(lambda i: self._series_watch_quick_rules_dialog(win, i)), style="Download.TButton").pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_fr2, text="⬇ Fehlende / neue wählen…", command=lambda: self._series_watch_new_episodes_actions_dialog(win, self._series_watch_collect_missing_from_selection(win, lb), "Folgen — Queue oder Download"), style="Download.TButton").pack(side=tk.LEFT, padx=6)
+        row1 = (
+            ("➕ Hinzufügen", add_item),
+            ("🗑️ Entfernen", remove_item),
+            ("🔄 Jetzt prüfen", run_check_now),
+            ("⬇ Auto-DL umschalten", toggle_auto_download),
+            ("Schließen", win.destroy),
+        )
+        for col, (text, cmd) in enumerate(row1):
+            btn_fr.columnconfigure(col, weight=1, uniform="series_watch_buttons")
+            ttk.Button(btn_fr, text=text, command=cmd, style="Download.TButton").grid(
+                row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0),
+            )
+        btn_fr2 = ttk.Frame(main, style="Download.TFrame")
+        btn_fr2.pack(fill=tk.X, pady=(0, 4))
+        row2 = (
+            ("☑ Folgen habe ich…", lambda: _with_sel(lambda i: self._series_watch_owned_episodes_dialog(win, i))),
+            ("📦 Download-Format…", lambda: _with_sel(lambda i: self._series_watch_format_dialog(win, i, refresh_list))),
+            ("⚡ Schnell Staffel 1…n", lambda: _with_sel(lambda i: self._series_watch_quick_rules_dialog(win, i))),
+            ("⬇ Fehlende / neue wählen…", lambda: self._series_watch_new_episodes_actions_dialog(win, self._series_watch_collect_missing_from_selection(win, lb), "Folgen — Queue oder Download")),
+        )
+        for col, (text, cmd) in enumerate(row2):
+            btn_fr2.columnconfigure(col, weight=1, uniform="series_watch_buttons")
+            ttk.Button(btn_fr2, text=text, command=cmd, style="Download.TButton").grid(
+                row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0),
+            )
 
     def _get_download_archive_path(self) -> Path:
         """Pfad zur Download-Archiv-Datei (eine URL pro Zeile)."""
@@ -7867,6 +8792,80 @@ class DeezerDownloaderGUI:
             messagebox.showwarning("Warnung", "Bitte geben Sie eine Video-URL ein.")
             return
 
+        if plex_library is not None and plex_library.is_plex_url(url):
+            action, _info = plex_library.prepare_url(url)
+            if action == "watch":
+                messagebox.showinfo(
+                    "Plex",
+                    "Das ist die öffentliche Plex-Watch-Seite, nicht der eigene Server.\n\n"
+                    "Den Film oder die Serie in der eigenen Bibliothek öffnen und die Adresse aus der Adresszeile kopieren.",
+                )
+                return
+            if action != "library":
+                messagebox.showinfo(
+                    "Plex",
+                    "Das ist kein Film- oder Serienlink vom eigenen Plex-Server.\n\n"
+                    "Den Titel in Plex öffnen und die Adresse aus der Adresszeile kopieren.",
+                )
+                return
+            self.video_log("Plex: der Film oder die Serie kommt aus der gespeicherten Anmeldung.")
+            self.show_plex_library_dialog(url)
+            return
+
+        if udemy_library is not None and "udemy.com" in url.lower():
+            action, normalized = udemy_library.prepare_url(url)
+            if action == "library":
+                self.video_log("Udemy: das ist die Kursübersicht. Die gekauften Kurse kommen aus der gespeicherten Anmeldung.")
+                self.show_udemy_library_dialog()
+                return
+            if normalized and normalized != url:
+                self.video_log(f"Udemy-Link angepasst: {normalized}")
+                url = normalized
+                self.video_url_var.set(url)
+            account = next((
+                acc for acc in self.settings.get("video_accounts", [])
+                if acc.get("service") == "Udemy" and (acc.get("cookies") or "").strip()
+            ), None)
+            if account:
+                self.video_log("Udemy: die gespeicherte Anmeldung wird verwendet.")
+            else:
+                self.video_log("Udemy: keine Anmeldung hinterlegt. Einstellungen → Dienst Udemy.")
+
+        if heise_library is not None and "heise-academy.de" in url.lower():
+            action, normalized = heise_library.prepare_url(url)
+            if action == "library":
+                self.video_log("heise academy: die gekauften Kurse kommen aus der gespeicherten Anmeldung.")
+                self.show_heise_library_dialog()
+                return
+            account = next((
+                acc for acc in self.settings.get("video_accounts", [])
+                if acc.get("service") == "Heise Academy" and (acc.get("cookies") or "").strip()
+            ), None)
+            if account:
+                self.video_log("Heise Academy: die gespeicherte Anmeldung wird verwendet.")
+            else:
+                self.video_log("Heise Academy: keine Anmeldung hinterlegt. Einstellungen → Dienst Heise Academy.")
+            if normalized and action == "download":
+                url = normalized
+
+        if linkedin_library is not None and "linkedin.com" in url.lower() and "/learning" in url.lower():
+            action, normalized = linkedin_library.prepare_url(url)
+            if action in ("library", "course", "download"):
+                self.video_log("LinkedIn Learning: die eigenen Kurse kommen aus der gespeicherten Anmeldung.")
+                course_url = normalized.rsplit("/", 1)[0] if action == "download" else normalized
+                self.show_linkedin_library_dialog(None if action == "library" else course_url)
+                return
+            account = next((
+                acc for acc in self.settings.get("video_accounts", [])
+                if acc.get("service") == "LinkedIn Learning" and (acc.get("cookies") or "").strip()
+            ), None)
+            if account:
+                self.video_log("LinkedIn Learning: die gespeicherte Anmeldung wird verwendet.")
+            else:
+                self.video_log("LinkedIn Learning: keine Anmeldung hinterlegt. Einstellungen → Dienst LinkedIn Learning.")
+            if normalized and action == "download":
+                url = normalized
+
         self.video_download_path = Path(self.video_path_var.get())
         if self._start_plugin_download(url, self.video_download_path):
             return
@@ -8237,6 +9236,10 @@ class DeezerDownloaderGUI:
             # Hole Video-Informationen
             self.video_log("\nRufe Video-Informationen ab...")
             video_info = vd.get_video_info(url)
+            if video_info and (url or "").startswith("plex://"):
+                shown = self._queue_item_label(qi, url)
+                if shown:
+                    video_info["title"] = shown.split("  (")[0]
             
             if video_info:
                 title = video_info.get('title', 'Unbekannt')
@@ -8319,7 +9322,7 @@ class DeezerDownloaderGUI:
             
             # Prüfung: Datei existiert bereits? (nur bei Einzelvideo, nicht bei Playlist)
             file_exists_choice = None  # "redownload" | "skip" | "convert" | "cancel"
-            if not download_playlist and video_info:
+            if not download_playlist and video_info and not (url or "").startswith("plex://"):
                 exists, existing_path, same_format = vd.check_existing_file(
                     video_info, out_dir, target_fmt,
                     is_series, series_name, season_number, url
@@ -9023,6 +10026,9 @@ class DeezerDownloaderGUI:
             elif is_youtube_playlist:
                 frame_text = f"📋 Playlist {season_num} ({len(season_episodes)} Videos)"
                 checkbox_text = f"Alle Videos aus Playlist {season_num} auswählen"
+            elif season_num == 0:
+                frame_text = f"📺 Extras ({len(season_episodes)} Folgen)"
+                checkbox_text = "Alle Extras auswählen"
             else:
                 frame_text = f"📺 Staffel {season_num} ({len(season_episodes)} Folgen)"
                 checkbox_text = f"Alle Folgen aus Staffel {season_num} auswählen"
@@ -10718,7 +11724,12 @@ class DeezerDownloaderGUI:
             fmt = str(episode_info.get('output_format') or '').lower().strip()
             if fmt in ('mp3', 'mp4', 'mkv'):
                 queue_item['format'] = fmt
-            if fmt == 'mp3' or episode_info.get('kind') == 'audio':
+            if episode_info.get('kind') == 'plex':
+                container = str(episode_info.get('container') or episode_info.get('output_format') or 'mkv').lower().strip(".")
+                if container not in ('mp4', 'mkv', 'm4v', 'avi', 'mov', 'webm', 'ts'):
+                    container = 'mkv'
+                queue_item['format'] = container
+            elif fmt == 'mp3' or episode_info.get('kind') == 'audio':
                 queue_item['output_dir'] = str(self.music_download_path)
                 queue_item['format'] = 'mp3'
         
@@ -12061,7 +13072,7 @@ class DeezerDownloaderGUI:
     def show_search_dialog(self):
         """Zeigt Such-Dialog für Filme und Serien"""
         search_window = tk.Toplevel(self.root)
-        search_window.title("🔍 Suche nach Filmen und Serien")
+        search_window.title("🔍 Suche")
         search_window.transient(self.root)
         self._fit_dialog(search_window, 1100, 860, 860, 620)
         
@@ -12086,7 +13097,7 @@ class DeezerDownloaderGUI:
         scope_row = ttk.Frame(main_frame)
         scope_row.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(scope_row, text="Bereich:", font=("Arial", 13)).pack(side=tk.LEFT, padx=(0, 8))
-        for label, value in (("Video", "video"), ("Musik", "music"), ("Beides", "both")):
+        for label, value in (("Video", "video"), ("Musik", "music"), ("Beides", "both"), ("Kurse", "courses")):
             ttk.Radiobutton(scope_row, text=label, variable=scope_var, value=value, style="Download.TRadiobutton").pack(side=tk.LEFT, padx=(0, 14))
         
         # Enter-Taste für Suche
@@ -12162,17 +13173,28 @@ class DeezerDownloaderGUI:
         return 'unknown'
     
     def _perform_search(self, query: str, results_frame: ttk.Frame, status_label: ttk.Label, scope: str = "video"):
-        """Video: Mediathek und YouTube. Musik: ARD Audiothek. Beides: alle drei."""
+        """Video: Mediathek und YouTube. Musik: ARD Audiothek. Kurse: nur hinterlegte Kurskonten."""
         if not query.strip():
             messagebox.showwarning("Warnung", "Bitte geben Sie einen Suchbegriff ein.")
             return
-        scope = scope if scope in ("video", "music", "both") else "video"
+        scope = scope if scope in ("video", "music", "both", "courses") else "video"
         for widget in results_frame.winfo_children():
             widget.destroy()
-        where = {"video": "der ARD-Mediathek, beim ZDF und auf YouTube", "music": "der ARD Audiothek", "both": "Video und Musik"}[scope]
+        where = {
+            "video": "der ARD-Mediathek, beim ZDF und auf YouTube",
+            "music": "der ARD Audiothek",
+            "both": "Video und Musik",
+            "courses": "den hinterlegten Kursen",
+        }[scope]
         status_label.config(text=f"Suche nach „{query.strip()}“ in {where}…", foreground="blue")
 
         def search_thread():
+            if scope == "courses":
+                course_results, course_note = self._search_course_accounts(query.strip())
+                self.root.after(0, lambda c=course_results, n=course_note: self._display_search_results_list(
+                    [], [], results_frame, status_label, query.strip(), "", [], [], "", c, n,
+                ))
+                return
             ard_results = []
             zdf_results = []
             audio_results = []
@@ -12292,18 +13314,57 @@ class DeezerDownloaderGUI:
         word = "Staffel" if len(nums) == 1 else "Staffeln"
         return f"{word} {', '.join(ranges)}"
     
-    def _display_search_results_list(self, ard_results, youtube_results, results_frame, status_label, query, ard_error="", audio_results=None, zdf_results=None, zdf_error=""):
-        """Serien und Filme oben, ZDF und Hörspiele danach, YouTube darunter."""
+    def _search_course_accounts(self, query: str):
+        """Sucht nur Kursseiten, für die eine Anmeldung hinterlegt ist."""
+        cookies_by_service = {}
+        for account in self.settings.get("video_accounts", []):
+            service = account.get("service") or ""
+            cookies = (account.get("cookies") or "").strip()
+            if cookies and service in ("LinkedIn Learning", "Udemy", "Heise Academy"):
+                cookies_by_service[service] = cookies
+        if not cookies_by_service:
+            return [], (
+                "Keine Kurs-Anmeldung hinterlegt. Unter Einstellungen einen Dienst "
+                "Udemy, Heise Academy oder LinkedIn Learning eintragen."
+            )
+        modules = (
+            ("LinkedIn Learning", linkedin_library),
+            ("Udemy", udemy_library),
+            ("Heise Academy", heise_library),
+        )
+        results = []
+        notes = []
+        for service, module in modules:
+            cookies = cookies_by_service.get(service)
+            if not cookies or module is None:
+                continue
+            try:
+                hits = module.search_courses(cookies, query)
+            except Exception as exc:
+                notes.append(f"{service}: {exc}")
+                continue
+            for hit in hits or []:
+                item = dict(hit)
+                item["kind"] = "course"
+                item["publisher"] = item.get("publisher") or service
+                if item.get("url"):
+                    results.append(item)
+        return results, " · ".join(notes)
+
+    def _display_search_results_list(self, ard_results, youtube_results, results_frame, status_label, query, ard_error="", audio_results=None, zdf_results=None, zdf_error="", course_results=None, course_note=""):
+        """Serien und Filme oben, ZDF und Hörspiele danach, YouTube darunter, Kurse extra."""
         for widget in results_frame.winfo_children():
             widget.destroy()
         results_frame._photos = []
         ard_results = list(ard_results or [])
         zdf_results = list(zdf_results or [])
         audio_results = list(audio_results or [])
+        course_results = list(course_results or [])
         youtube_results = self._search_drop_episode_dupes(ard_results + zdf_results, youtube_results)
-        if not ard_results and not youtube_results and not audio_results and not zdf_results:
-            extra = f" ({ard_error or zdf_error})" if (ard_error or zdf_error) else ""
-            status_label.config(text=f"Keine Ergebnisse für „{query}“{extra}", foreground="orange")
+        if not ard_results and not youtube_results and not audio_results and not zdf_results and not course_results:
+            extra = course_note or ard_error or zdf_error
+            suffix = f" ({extra})" if extra and extra != course_note else (f": {course_note}" if course_note else "")
+            status_label.config(text=f"Keine Ergebnisse für „{query}“{suffix}", foreground="orange")
             return
         bits = []
         if ard_results:
@@ -12314,11 +13375,15 @@ class DeezerDownloaderGUI:
             bits.append(f"{len(audio_results)} in der Audiothek")
         if youtube_results:
             bits.append(f"{len(youtube_results)} auf YouTube")
+        if course_results:
+            bits.append(f"{len(course_results)} Kurse")
         notes = []
         if ard_error and not ard_results:
             notes.append(f"ARD: {ard_error}")
         if zdf_error and not zdf_results:
             notes.append(f"ZDF: {zdf_error}")
+        if course_note:
+            notes.append(course_note)
         note = (" — " + " · ".join(notes)) if notes else ""
         status_label.config(text="Gefunden: " + ", ".join(bits) + note, foreground="green")
         if ard_error and not ard_results:
@@ -12351,6 +13416,10 @@ class DeezerDownloaderGUI:
             ttk.Label(results_frame, text="YouTube", font=("Arial", 12, "bold")).pack(anchor=tk.W, padx=6, pady=(12, 2))
             for item in youtube_results:
                 self._search_result_card(results_frame, item)
+        if course_results:
+            ttk.Label(results_frame, text="Kurse", font=("Arial", 12, "bold")).pack(anchor=tk.W, padx=6, pady=(12, 2))
+            for item in course_results:
+                self._search_result_card(results_frame, item)
         results_frame.update_idletasks()
         canvas = results_frame.master
         if isinstance(canvas, tk.Canvas):
@@ -12365,7 +13434,8 @@ class DeezerDownloaderGUI:
         if image_url:
             holder = ttk.Label(row, text="")
             holder.pack(side=tk.LEFT, padx=(0, 10))
-            self._search_load_thumb(holder, image_url, parent)
+            size = (220, 124) if item.get("kind") == "course" else (168, 94)
+            self._search_load_thumb(holder, image_url, parent, size)
         text = ttk.Frame(row)
         text.pack(side=tk.LEFT, fill=tk.X, expand=True)
         wrap = 640
@@ -12402,6 +13472,8 @@ class DeezerDownloaderGUI:
             kind_name = "Film"
         elif item.get("kind") == "audio":
             kind_name = "Hörspiel"
+        elif item.get("kind") == "course":
+            kind_name = "Kurs"
         else:
             kind_name = "Video"
         meta.insert(0, kind_name)
@@ -12425,23 +13497,29 @@ class DeezerDownloaderGUI:
             ttk.Button(buttons, text="Zur Queue", command=lambda u=url, t=title: self._download_from_search(u, t, direct=False), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
             if url:
                 ttk.Button(buttons, text="▶ Anhören", command=lambda u=url, t=title: self._preview_video(u, t), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
+        elif item.get("kind") == "course":
+            ttk.Button(buttons, text="Folgen anzeigen", command=lambda it=item: self._search_open_course(it), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
         else:
             ttk.Button(buttons, text="Herunterladen", command=lambda u=url, t=title: self._download_from_search(u, t, direct=True), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
             ttk.Button(buttons, text="Zur Queue", command=lambda u=url, t=title: self._download_from_search(u, t, direct=False), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
-        if url and item.get("kind") not in ("series", "audio"):
+        if url and item.get("kind") not in ("series", "audio", "course"):
             ttk.Button(buttons, text="▶ Ansehen", command=lambda u=url, t=title: self._preview_video(u, t), style="Download.TButton").pack(side=tk.LEFT, padx=(0, 8), ipady=2)
 
-    def _search_load_thumb(self, holder, image_url: str, store_on):
+    def _search_load_thumb(self, holder, image_url: str, store_on, size=(168, 94)):
         def work():
             try:
-                if mediathek_search is None:
-                    return
-                raw = mediathek_search._get_json  # noqa: keep import path
                 import io
+                import ssl
                 import urllib.request
                 req = urllib.request.Request(image_url, headers={"User-Agent": "Mozilla/5.0"})
                 data = None
-                for ctx in mediathek_search._contexts():
+                contexts = [ssl.create_default_context()]
+                if mediathek_search is not None:
+                    try:
+                        contexts.extend(mediathek_search._contexts())
+                    except Exception:
+                        pass
+                for ctx in contexts:
                     try:
                         with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
                             data = resp.read()
@@ -12452,7 +13530,7 @@ class DeezerDownloaderGUI:
                     return
                 from PIL import Image, ImageTk
                 img = Image.open(io.BytesIO(data))
-                img.thumbnail((168, 94))
+                img.thumbnail(size)
                 def apply():
                     try:
                         if not holder.winfo_exists():
@@ -12470,6 +13548,20 @@ class DeezerDownloaderGUI:
             except Exception:
                 pass
         threading.Thread(target=work, daemon=True).start()
+
+    def _search_open_course(self, item: Dict):
+        """Öffnet die vorhandene Kursliste und wählt den Treffer aus."""
+        url = (item.get("url") or "").strip()
+        publisher = (item.get("publisher") or "").casefold()
+        if not url:
+            messagebox.showinfo("Kurse", "Für diesen Treffer gibt es keine Kursseite.")
+            return
+        if "heise" in publisher or "heise-academy" in url:
+            self.show_heise_library_dialog(url)
+        elif "udemy" in publisher or "udemy.com" in url:
+            self.show_udemy_library_dialog(url)
+        else:
+            self.show_linkedin_library_dialog(url)
 
     def _download_from_search(self, url: str, title: str, direct: bool = True):
         """Film oder YouTube-Video sofort laden oder in die Video-Queue legen."""
@@ -14446,6 +15538,10 @@ Copyright (c) 2025 Universal Downloader Contributors
         deezer_cookie = "" if _store_edition() else "Deezer: .deezer.com (Cookie „arl“). "
         cookie_hint = (
             "Welche Cookies? ORF: .orf.at (Altersverifikation). ARD Plus: .ardplus.de. "
+            "Udemy: .udemy.com (eingeloggt, „Nur diese Seite“), für die gekauften Kurse. "
+            "Heise Academy: app.heise-academy.de, ebenfalls „Nur diese Seite“. "
+            "LinkedIn Learning: www.linkedin.com/learning, eingeloggt, „Nur diese Seite“. "
+            "Plex: Dienst „Plex“, dann „Bei Plex anmelden“. Danach den Film- oder Serienlink aus der eigenen Bibliothek einfügen. "
             "YouTube / YouTube Music: .youtube.com (für Playlists/Radio). "
             + deezer_cookie
             + "Für YouTube/YouTube Music: Get cookies.txt LOCALLY auf youtube.com oder music.youtube.com ausführen (eingeloggt), „Nur diese Seite“ exportieren."
@@ -14484,21 +15580,82 @@ Copyright (c) 2025 Universal Downloader Contributors
             f.pack(fill=tk.BOTH, expand=True)
             ttk.Label(f, text="Dienst:").grid(row=0, column=0, sticky=tk.W, pady=5)
             service_var = tk.StringVar(value="YouTube")
-            service_combo = ttk.Combobox(f, textvariable=service_var, values=["YouTube", "YouTube Music", "ORF", "ARD Plus", "Deezer"], state="readonly", width=25)
+            service_combo = ttk.Combobox(f, textvariable=service_var, values=["YouTube", "YouTube Music", "ORF", "ARD Plus", "Deezer", "Udemy", "Heise Academy", "LinkedIn Learning", "Plex"], state="readonly", width=25)
             service_combo.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=5, pady=5)
             ttk.Label(f, text="Name (optional):").grid(row=1, column=0, sticky=tk.W, pady=5)
             name_var = tk.StringVar()
             ttk.Entry(f, textvariable=name_var, width=40).grid(row=1, column=1, sticky=(tk.W, tk.E), padx=5, pady=5)
-            ttk.Label(f, text="Cookies (Netscape-Format aus dem Browser):").grid(row=2, column=0, sticky=(tk.W, tk.N), pady=5)
+            cookies_label = ttk.Label(f, text="Cookies (Netscape-Format aus dem Browser):")
+            cookies_label.grid(row=2, column=0, sticky=(tk.W, tk.N), pady=5)
             cookies_text = scrolledtext.ScrolledText(f, width=55, height=12, wrap=tk.WORD)
             cookies_text.grid(row=2, column=1, sticky=(tk.W, tk.E, tk.N, tk.S), padx=5, pady=5)
             f.columnconfigure(1, weight=1)
             f.rowconfigure(2, weight=1)
+            plex_secret = {"value": ""}
+            plex_status = tk.StringVar(value="")
+            plex_row = ttk.Frame(f)
+            ttk.Button(plex_row, text="Bei Plex anmelden", command=lambda: start_plex_login()).pack(side=tk.LEFT, padx=(0, 8))
+            ttk.Label(plex_row, textvariable=plex_status).pack(side=tk.LEFT)
             if edit_index is not None and 0 <= edit_index < len(video_accounts_working):
                 acc = video_accounts_working[edit_index]
                 service_var.set(acc.get('service', 'ORF'))
                 name_var.set(acc.get('name', ''))
-                cookies_text.insert(tk.END, acc.get('cookies', ''))
+                stored = acc.get('cookies', '') or ''
+                if acc.get('service') == 'Plex' and stored.strip().startswith('{'):
+                    plex_secret['value'] = stored
+                    cookies_text.insert(tk.END, 'Angemeldet. „Bei Plex anmelden“ ersetzt die Anmeldung.')
+                else:
+                    cookies_text.insert(tk.END, stored)
+            def refresh_account_fields(*_args):
+                if service_var.get() == 'Plex':
+                    cookies_label.config(text='Plex-Anmeldung:')
+                    plex_row.grid(row=3, column=1, sticky=tk.W, padx=5, pady=(0, 4))
+                else:
+                    cookies_label.config(text='Cookies (Netscape-Format aus dem Browser):')
+                    plex_row.grid_remove()
+            service_combo.bind('<<ComboboxSelected>>', refresh_account_fields)
+            refresh_account_fields()
+            def start_plex_login():
+                if plex_library is None:
+                    messagebox.showerror('Plex', 'Modul plex_library.py fehlt.', parent=d)
+                    return
+                import uuid
+                client_id = (self.settings.get('plex_client_id') or '').strip() or str(uuid.uuid4())
+                self.settings['plex_client_id'] = client_id
+                try:
+                    pin = plex_library.request_pin(client_id)
+                except plex_library.PlexLibraryError as exc:
+                    messagebox.showerror('Plex', str(exc), parent=d)
+                    return
+                webbrowser.open(pin['url'])
+                plex_status.set(f"Code {pin['code']} im Browser bestätigen…")
+                deadline = time.time() + 180
+
+                def poll():
+                    if not d.winfo_exists() or time.time() > deadline:
+                        self.root.after(0, lambda: plex_status.set('Anmeldung abgebrochen oder abgelaufen.'))
+                        return
+                    try:
+                        token = plex_library.poll_pin(pin['client_id'], pin['id'])
+                    except plex_library.PlexLibraryError as exc:
+                        self.root.after(0, lambda msg=str(exc): plex_status.set(msg))
+                        return
+                    if token:
+                        blob = plex_library.encode_login(token, pin['client_id'])
+                        def apply():
+                            plex_secret['value'] = blob
+                            cookies_text.delete('1.0', tk.END)
+                            cookies_text.insert(tk.END, 'Angemeldet.')
+                            plex_status.set('Angemeldet.')
+                        self.root.after(0, apply)
+                        return
+                    timer = threading.Timer(2.0, poll)
+                    timer.daemon = True
+                    timer.start()
+
+                timer = threading.Timer(2.0, poll)
+                timer.daemon = True
+                timer.start()
             result = [None]
             def on_ok():
                 service = service_var.get().strip()
@@ -14506,7 +15663,18 @@ Copyright (c) 2025 Universal Downloader Contributors
                 if not service:
                     messagebox.showwarning("Warnung", "Bitte Sender auswählen.", parent=d)
                     return
-                if not cookies:
+                if service == 'Plex':
+                    blob = plex_secret['value']
+                    if not blob and plex_library is not None:
+                        client_id = (self.settings.get('plex_client_id') or '').strip() or 'universal-downloader'
+                        blob = plex_library.encode_login(cookies, client_id)
+                    if not blob:
+                        messagebox.showwarning('Plex', 'Bitte „Bei Plex anmelden“ wählen oder einen Token einfügen.', parent=d)
+                        return
+                    result[0] = {'service': service, 'name': name_var.get().strip(), 'cookies': blob}
+                    d.destroy()
+                    return
+                if not cookies or cookies.startswith('Angemeldet'):
                     messagebox.showwarning("Warnung", "Bitte Cookies einfügen (z. B. mit Browser-Erweiterung exportieren).", parent=d)
                     return
                 result[0] = {'service': service, 'name': name_var.get().strip(), 'cookies': cookies}
@@ -14514,7 +15682,7 @@ Copyright (c) 2025 Universal Downloader Contributors
             def on_cancel():
                 d.destroy()
             btn_f = ttk.Frame(f)
-            btn_f.grid(row=3, column=0, columnspan=2, pady=15)
+            btn_f.grid(row=4, column=0, columnspan=2, pady=15)
             ttk.Button(btn_f, text="OK", command=on_ok).pack(side=tk.LEFT, padx=5)
             ttk.Button(btn_f, text="Abbrechen", command=on_cancel).pack(side=tk.LEFT, padx=5)
             d.wait_window()

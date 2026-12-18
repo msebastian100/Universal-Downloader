@@ -38,6 +38,9 @@ SUPPORTED_SENDERS = {
     'phoenix': ['phoenix.de'],
     'tagesschau': ['tagesschau.de'],
     'arte': ['arte.tv'],
+    'udemy': ['udemy.com'],
+    'heise': ['heise-academy.de'],
+    'linkedin': ['linkedin.com/learning'],
 }
 
 _EXTRA_SITES_CACHE = None
@@ -596,6 +599,15 @@ class VideoDownloader:
         """
         url_lower = url.lower()
         
+        if 'linkedin.com' in url_lower and '/learning' in url_lower:
+            return 'LinkedIn Learning'
+
+        if 'heise-academy.de' in url_lower:
+            return 'Heise Academy'
+
+        if 'udemy.com' in url_lower:
+            return 'Udemy'
+
         # YouTube Music (vor YouTube prüfen)
         if 'music.youtube.com' in url_lower:
             return 'YouTube Music'
@@ -653,6 +665,37 @@ class VideoDownloader:
                 return account
         
         return None
+
+    def _download_plex_original(self, url: str, output_dir: Optional[Path], progress_callback: Optional[callable]):
+        """Speichert die Originaldatei vom eigenen Plex-Server, ohne sie umzuwandeln."""
+        try:
+            from plex_library import PlexLibraryError, download_file
+        except ImportError:
+            return False, None, "Modul plex_library.py fehlt."
+        account = self._get_account_for_service("Plex")
+        if not account or not (account.get("cookies") or "").strip():
+            return False, None, "Für Plex fehlt die Anmeldung. Einstellungen → Dienst Plex → Bei Plex anmelden."
+        if output_dir is None:
+            output_dir = self.download_path
+
+        def cancelled():
+            gui = self.gui_instance
+            return bool(gui and getattr(gui, "video_download_cancelled", False))
+
+        self.log("Plex: die Originaldatei wird gespeichert.")
+        try:
+            path = download_file(
+                account.get("cookies") or "",
+                url,
+                Path(output_dir),
+                progress_callback,
+                cancelled,
+            )
+        except PlexLibraryError as exc:
+            return False, None, str(exc)
+        except Exception as exc:
+            return False, None, f"Plex-Download fehlgeschlagen: {exc}"
+        return True, path, ""
     
     def _explain_youtube_cookie_failure(self, text: str) -> str:
         """YouTube verwirft gedrehte Cookies und meldet private Playlists dann als nicht vorhanden."""
@@ -755,6 +798,103 @@ class VideoDownloader:
         except Exception as e:
             self.log(f"Fehler beim Erstellen der Cookies-Datei: {e}", "ERROR")
             return None
+
+    def _prepare_udemy_url(self, url: str) -> str:
+        """Lektions- und Kurslinks in die Form bringen, die yt-dlp als Udemy erkennt."""
+        if "udemy.com" not in (url or "").lower():
+            return url
+        try:
+            from udemy_library import prepare_url
+        except ImportError:
+            return url
+        action, normalized = prepare_url(url)
+        if action == "download" and normalized:
+            return normalized
+        return url
+
+    def _udemy_lecture_info(self, url: str, quality: Optional[str] = None) -> Optional[Dict]:
+        """Fertige MP4 einer gekauften Lektion. None, wenn es keine Lektionsadresse ist."""
+        if "udemy.com" not in (url or "").lower() or "/lecture/" not in (url or "").lower():
+            return None
+        account = self._get_account_for_service("Udemy")
+        cookies = (account or {}).get("cookies") or ""
+        if not cookies.strip():
+            self.log("Udemy: keine Anmeldung hinterlegt.", "WARNING")
+            return None
+        from udemy_library import UdemyLibraryError, resolve_lecture_file
+        try:
+            resolved = resolve_lecture_file(cookies, url, quality or self.quality or "best")
+        except UdemyLibraryError as exc:
+            self.log(str(exc), "ERROR")
+            return {"error": str(exc)}
+        self.log(f"Udemy: Videodatei „{resolved['title']}“")
+        return {
+            "id": str(resolved.get("lecture_id") or ""),
+            "title": resolved["title"],
+            "webpage_url": url,
+            "url": resolved["url"],
+            "extractor": "udemy-file",
+            "ext": "mp4",
+            "height": resolved.get("height"),
+        }
+
+    def _heise_lesson_info(self, url: str) -> Optional[Dict]:
+        """Videodatei einer gekauften heise-academy-Folge."""
+        if "heise-academy.de" not in (url or "").lower() or "/videokurse/" not in (url or "").lower():
+            return None
+        account = self._get_account_for_service("Heise Academy")
+        cookies = (account or {}).get("cookies") or ""
+        if not cookies.strip():
+            self.log("Heise Academy: keine Anmeldung hinterlegt.", "WARNING")
+            return None
+        from heise_library import HeiseLibraryError, resolve_lesson_file
+        try:
+            resolved = resolve_lesson_file(cookies, url)
+        except HeiseLibraryError as exc:
+            self.log(str(exc), "ERROR")
+            return {"error": str(exc)}
+        self.log(f"Heise Academy: Videodatei „{resolved['title']}“")
+        return {
+            "title": resolved["title"],
+            "webpage_url": url,
+            "url": resolved["url"],
+            "extractor": "heise-file",
+            "ext": resolved.get("ext") or "mp4",
+            "referer": resolved.get("referer") or "https://app.heise-academy.de/",
+        }
+
+    def _linkedin_lesson_info(self, url: str, quality: Optional[str] = None) -> Optional[Dict]:
+        """MP4 einer eigenen LinkedIn-Learning-Folge."""
+        if "linkedin.com" not in (url or "").lower() or "/learning/" not in (url or "").lower():
+            return None
+        try:
+            from linkedin_library import prepare_url
+        except ImportError:
+            return None
+        action, _normalized = prepare_url(url)
+        if action != "download":
+            return None
+        account = self._get_account_for_service("LinkedIn Learning")
+        cookies = (account or {}).get("cookies") or ""
+        if not cookies.strip():
+            self.log("LinkedIn Learning: keine Anmeldung hinterlegt.", "WARNING")
+            return None
+        from linkedin_library import LinkedInLibraryError, resolve_lesson_file
+        try:
+            resolved = resolve_lesson_file(cookies, url, quality or self.quality or "best")
+        except LinkedInLibraryError as exc:
+            self.log(str(exc), "ERROR")
+            return {"error": str(exc)}
+        self.log(f"LinkedIn Learning: Videodatei „{resolved['title']}“")
+        return {
+            "title": resolved["title"],
+            "webpage_url": url,
+            "url": resolved["url"],
+            "extractor": "linkedin-file",
+            "ext": "mp4",
+            "height": resolved.get("height"),
+            "referer": resolved.get("referer") or "https://www.linkedin.com/",
+        }
     
     def get_video_info(self, url: str, check_series: bool = False) -> Optional[Dict]:
         """
@@ -767,6 +907,8 @@ class VideoDownloader:
         Returns:
             Dictionary mit Video-Informationen oder None bei Fehler
         """
+        if (url or "").startswith("plex://"):
+            return {"title": "Plex", "extractor": "plex-file", "ext": "mkv"}
         try:
             from voe import is_voe_url, resolve_voe
             if is_voe_url(url):
@@ -776,9 +918,25 @@ class VideoDownloader:
                 return info
             # Normalisiere ARD Sounds URLs zuerst (konvertiert zu ARD Audiothek-Format)
             original_url = url
+            url = self._prepare_udemy_url(url)
             url = self._normalize_ard_sounds_url(url)
             if url != original_url:
                 self.log(f"URL normalisiert in get_video_info: {original_url} → {url}")
+            lecture = self._udemy_lecture_info(url)
+            if lecture is not None:
+                if lecture.get("error"):
+                    return None
+                return lecture
+            heise = self._heise_lesson_info(url)
+            if heise is not None:
+                if heise.get("error"):
+                    return None
+                return heise
+            linkedin = self._linkedin_lesson_info(url)
+            if linkedin is not None:
+                if linkedin.get("error"):
+                    return None
+                return linkedin
             
             # Prüfe ob Account/Cookies für den Service benötigt werden
             service = self._detect_service_from_url(url)
@@ -3308,7 +3466,37 @@ class VideoDownloader:
             Tuple (success, file_path, error_message)
         """
         # Normalisiere ARD Sounds URLs zuerst (konvertiert zu ARD Audiothek-Format für bessere yt-dlp-Unterstützung)
+        if (url or "").startswith("plex://"):
+            return self._download_plex_original(url, output_dir, progress_callback)
         original_url = url
+        try:
+            from udemy_library import prepare_url
+            action, _normalized = prepare_url(url)
+        except ImportError:
+            action = ""
+        if action == "library":
+            message = "Das ist die Udemy-Übersicht, kein Kurs. Bitte „Udemy-Kurse“ öffnen."
+            self.log(message, "WARNING")
+            return False, None, message
+        try:
+            from heise_library import prepare_url as prepare_heise_url
+            heise_action, _heise_url = prepare_heise_url(url)
+        except ImportError:
+            heise_action = ""
+        if heise_action == "library":
+            message = "Das ist die heise-academy-Übersicht. Bitte „Heise Academy“ öffnen."
+            self.log(message, "WARNING")
+            return False, None, message
+        try:
+            from linkedin_library import prepare_url as prepare_linkedin_url
+            linkedin_action, _linkedin_url = prepare_linkedin_url(url)
+        except ImportError:
+            linkedin_action = ""
+        if linkedin_action in ("library", "course"):
+            message = "Das ist die LinkedIn-Learning-Übersicht. Bitte „LinkedIn Learning“ öffnen."
+            self.log(message, "WARNING")
+            return False, None, message
+        url = self._prepare_udemy_url(url)
         short = self.youtube_listing(url)
         if short and short[0] == 'short':
             url = short[1]
@@ -3334,6 +3522,24 @@ class VideoDownloader:
         if video_info is None:
             check_series_audiothek = 'ardaudiothek.de' in url.lower() or 'ardsounds.de' in url.lower()
             video_info = self.get_video_info(url, check_series=(is_series or check_series_audiothek))
+        if "udemy.com" in (url or "").lower() and "/lecture/" in (url or "").lower():
+            lecture = self._udemy_lecture_info(url, quality or self.quality)
+            if lecture and lecture.get("error"):
+                return False, None, lecture["error"]
+            if lecture and lecture.get("url"):
+                video_info = {**(video_info or {}), **lecture}
+        if "heise-academy.de" in (url or "").lower() and "/videokurse/" in (url or "").lower():
+            heise = self._heise_lesson_info(url)
+            if heise and heise.get("error"):
+                return False, None, heise["error"]
+            if heise and heise.get("url"):
+                video_info = {**(video_info or {}), **heise}
+        if "linkedin.com" in (url or "").lower() and "/learning/" in (url or "").lower():
+            linkedin = self._linkedin_lesson_info(url, quality or self.quality)
+            if linkedin and linkedin.get("error"):
+                return False, None, linkedin["error"]
+            if linkedin and linkedin.get("url"):
+                video_info = {**(video_info or {}), **linkedin}
         
         # ARD Sounds (Einzelfolge): yt-dlp leitet oft auf /embed/episode/… und scheitert mit „Unsupported URL“.
         # Wenn Metadaten vom Serien-Dialog kommen, wurde get_video_info übersprungen – dann fehlt die direkte Media-URL.
@@ -3702,21 +3908,29 @@ class VideoDownloader:
             else:
                 out_template = f'{job_prefix} %(title)s.%(ext)s'
             voe_file = (video_info or {}).get('extractor') == 'VOE'
-            if voe_file:
+            udemy_file = (video_info or {}).get('extractor') == 'udemy-file'
+            heise_file = (video_info or {}).get('extractor') == 'heise-file'
+            linkedin_file = (video_info or {}).get('extractor') == 'linkedin-file'
+            ready_file = voe_file or udemy_file or heise_file or linkedin_file
+            if ready_file:
                 raw_title = re.sub(
                     r'\.(mp4|mkv|webm|m4v)$',
                     '',
                     str(video_info.get('title') or 'VOE'),
                     flags=re.I,
                 )
-                out_template = f"{job_prefix} {self.sanitize_filename(raw_title)}.%(ext)s"
+                safe_title = self.sanitize_filename(raw_title)
+                if use_index:
+                    out_template = f"{job_prefix} {playlist_index:02d} - {safe_title}.%(ext)s"
+                else:
+                    out_template = f"{job_prefix} {safe_title}.%(ext)s"
             if output_format == 'mp3':
                 yt_args.extend(['-o', out_template])
                 yt_args.extend(['-x', '--audio-format', 'mp3', '--audio-quality', '0'])  # Beste Audio-Qualität
             else:
-                if voe_file and (output_format or '').lower() == 'mp4':
+                if ready_file and (output_format or '').lower() == 'mp4' and (video_info or {}).get('ext') != 'm3u8':
                     yt_args.extend(['-o', out_template])
-                    self.log("VOE-Datei ist bereits MP4, keine erneute Umwandlung.")
+                    self.log("Die Datei ist bereits MP4, keine erneute Umwandlung.")
                 elif defer_recode:
                     # Nur laden und zusammenführen. Die MP4-Umwandlung macht die Queue
                     # danach einzeln, damit die GPU nicht mehrere Jobs gleichzeitig kodiert.
@@ -3727,7 +3941,7 @@ class VideoDownloader:
                     yt_args.extend(['-o', out_template])
                     yt_args.extend(['--recode-video', output_format])
                 # GPU für Konvertierung (nur bei Video-Formaten, nicht bei aufgeschobener Umwandlung)
-                if (not voe_file) and (not defer_recode) and gpu_enabled and gpu_vendor != 'none':
+                if (not ready_file) and (not defer_recode) and gpu_enabled and gpu_vendor != 'none':
                     vendor = gpu_vendor if gpu_vendor != 'auto' else (
                         'apple' if sys.platform == 'darwin' else 'nvidia'  # auto: Apple auf Mac, sonst NVIDIA als häufigster Fall
                     )
@@ -3762,9 +3976,14 @@ class VideoDownloader:
                     except Exception:
                         pass
             
-            # Qualität/Format. Eine VOE-Datei ist schon die fertige MP4.
-            if voe_file:
-                self.log("VOE: fertige Datei, keine zusätzliche Formatauswahl")
+            # Qualität/Format. Eine fertige Datei braucht keine weitere Formatauswahl.
+            if ready_file:
+                self.log(
+                    "LinkedIn Learning: fertige Videodatei" if linkedin_file
+                    else "Heise Academy: fertige Videodatei" if heise_file
+                    else "Udemy: fertige Videodatei" if udemy_file
+                    else "VOE: fertige Datei, keine zusätzliche Formatauswahl"
+                )
             ad_filter = (
                 '[format_note!*="audio description"]'
                 '[format_note!*="Audio Description"]'
@@ -3820,7 +4039,7 @@ class VideoDownloader:
                 # Fallback zu best, bevorzugt ohne Audiodeskription
                 yt_args.extend(['-f', f'bestvideo{ad_filter}{wm_filter}+bestaudio{ad_filter}/bestvideo+bestaudio/best'])
                 self.log("Formatwahl: Fallback bestvideo+bestaudio (ohne AD bevorzugt)")
-            if voe_file:
+            if ready_file:
                 cleaned = []
                 skip_value = False
                 for arg in yt_args:
@@ -3913,6 +4132,17 @@ class VideoDownloader:
                         referer = video_info.get('referer') or 'https://voe.sx/'
                         yt_args.extend(['--referer', referer])
                         self.log("VOE: lade die eigene Datei")
+                    elif video_info.get('extractor') == 'udemy-file':
+                        download_url = str(media_url)
+                        self.log("Udemy: lade die Videodatei der gekauften Folge")
+                    elif video_info.get('extractor') == 'heise-file':
+                        download_url = str(media_url)
+                        yt_args.extend(['--referer', video_info.get('referer') or 'https://app.heise-academy.de/'])
+                        self.log("Heise Academy: lade die Videodatei der gekauften Folge")
+                    elif video_info.get('extractor') == 'linkedin-file':
+                        download_url = str(media_url)
+                        yt_args.extend(['--referer', video_info.get('referer') or 'https://www.linkedin.com/'])
+                        self.log("LinkedIn Learning: lade die Videodatei der eigenen Folge")
                     elif media_url.endswith(('.mp3', '.m4a')) or '/clips/' in m or 'akamaihd' in m:
                         download_url = str(media_url)
                         self.log(f"Verwende direkte Media-URL: {download_url[:100]}...")

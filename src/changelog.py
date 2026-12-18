@@ -11,6 +11,16 @@ from typing import List, Optional, Dict, Any
 # Neueste Version zuerst – wird für „Erster Start“ und Upgrade-Anzeige genutzt
 RELEASE_NOTES: List[Dict[str, Any]] = [
     {
+        "version": "2.1.84",
+        "date": "2026-12-18",
+        "items": [
+            "Udemy, Heise Academy und LinkedIn Learning: mit der gespeicherten Anmeldung Kurse öffnen und einzelne Folgen oder alle laden.",
+            "Die Suche findet in den hinterlegten Kurskonten Kurse nach Name oder Oberbegriff und zeigt das Kursbild.",
+            "Plex: anmelden, einen Film direkt laden oder bei einer Serie Staffeln und Folgen auswählen. Die Originaldatei liegt im Ordner Plex.",
+            "Die Buttons im Serien-Wächter wachsen mit, wenn das Fenster größer wird.",
+        ],
+    },
+    {
         "version": "2.1.83",
         "date": "2026-12-17",
         "items": [
